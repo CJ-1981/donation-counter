@@ -63,6 +63,7 @@ function parseNamesInput(input) {
             while (s.length > 0 && ALL_QUOTES.has(s[s.length - 1])) {
                 s = s.slice(0, -1).trim();
             }
+            s = s.replace(/,\s+/g, ',');
             return s;
         })
         .filter(n => n.length > 0);

@@ -109,6 +109,10 @@
     "tabDonationTracker": "Donation Tracker",
     "currency": "Currency",
     "newMemberSuffix": " (New Member)",
+    "copyNewMembers": "Copy New Members ({{count}})",
+    "forAddMembers": "(For add_members workflow)",
+    "copyNewMembersSuccess": "New Members Copied",
+    "copyNewMembersSuccessDesc": "Copied to clipboard. Paste into the add-members GitHub workflow input.",
     "namedMatch": "✓ Matches named total",
     "namedMismatch": "⚠️ Mismatches named total"
   }

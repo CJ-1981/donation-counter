@@ -109,6 +109,10 @@
     "tabDonationTracker": "헌금 계수기",
     "currency": "화폐",
     "newMemberSuffix": " (신규성도)",
+    "copyNewMembers": "신규성도 복사 ({{count}}명)",
+    "forAddMembers": "(add_members 워크플로우용)",
+    "copyNewMembersSuccess": "신규성도 복사 완료",
+    "copyNewMembersSuccessDesc": "클립보드에 복사되었습니다. GitHub의 add-members 워크플로우 입력란에 붙여넣기 하세요.",
     "namedMatch": "✓ 기명 합계와 일치",
     "namedMismatch": "⚠️ 기명 합계와 불일치"
   }

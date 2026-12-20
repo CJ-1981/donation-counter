@@ -538,6 +538,34 @@ export default function DonationTrackerPage() {
     URL.revokeObjectURL(url)
   }
 
+  const writeTextToClipboard = (text: string, onSuccess: () => void) => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onSuccess).catch(err => {
+        console.error('Copy failed:', err)
+        showModal(t('tracker.copyFailed'), t('tracker.copyFailedDesc'))
+      })
+    } else {
+      try {
+        const textArea = document.createElement('textarea')
+        textArea.value = text
+        textArea.style.position = 'fixed'
+        document.body.appendChild(textArea)
+        textArea.focus()
+        textArea.select()
+        const successful = document.execCommand('copy')
+        document.body.removeChild(textArea)
+        if (successful) {
+          onSuccess()
+        } else {
+          throw new Error('execCommand copy failed')
+        }
+      } catch (err) {
+        console.error('Fallback copy failed:', err)
+        showModal(t('tracker.copyFailed'), t('tracker.copyFailedDesc'))
+      }
+    }
+  }
+
   const copyToClipboard = () => {
     if (logs.length === 0) return
     const headers = [t('tracker.name'), t('tracker.currency', 'Currency'), t('tracker.amount'), t('tracker.type')].join("\t")
@@ -552,36 +580,36 @@ export default function DonationTrackerPage() {
     })
     const tsvContent = [headers, ...rows].join("\n")
 
-    const copyWithFallback = () => {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(tsvContent).then(() => {
-          showModal(t('tracker.copySuccess'), t('tracker.copySuccessDesc'))
-        }).catch(err => {
-          console.error('Copy failed:', err)
-          showModal(t('tracker.copyFailed'), t('tracker.copyFailedDesc'))
-        })
-      } else {
-        try {
-          const textArea = document.createElement('textarea')
-          textArea.value = tsvContent
-          textArea.style.position = 'fixed'
-          document.body.appendChild(textArea)
-          textArea.focus()
-          textArea.select()
-          const successful = document.execCommand('copy')
-          document.body.removeChild(textArea)
-          if (successful) {
-            showModal(t('tracker.copySuccess'), t('tracker.copySuccessDesc'))
-          } else {
-            throw new Error('execCommand copy failed')
-          }
-        } catch (err) {
-          console.error('Fallback copy failed:', err)
-          showModal(t('tracker.copyFailed'), t('tracker.copyFailedDesc'))
-        }
-      }
-    }
-    copyWithFallback()
+    writeTextToClipboard(tsvContent, () => {
+      showModal(t('tracker.copySuccess'), t('tracker.copySuccessDesc'))
+    })
+  }
+
+  const newMemberSuffixes = Array.from(new Set([
+    t('tracker.newMemberSuffix', ' (New Member)'),
+    ' (신규성도)',
+    ' (New Member)'
+  ]))
+
+  const newMemberNames = Array.from(new Set(
+    logs
+      .map(log => {
+        const matchedSuffix = newMemberSuffixes.find(suffix => log.name.endsWith(suffix))
+        if (!matchedSuffix) return null
+        return log.name.slice(0, -matchedSuffix.length).trim()
+      })
+      .filter((n): n is string => Boolean(n))
+  ))
+
+  const copyNewMembersToClipboard = () => {
+    if (newMemberNames.length === 0) return
+    const formatted = newMemberNames
+      .map(name => `"${name.replace(/,\s+/g, ',')}"`)
+      .join(',')
+
+    writeTextToClipboard(formatted, () => {
+      showModal(t('tracker.copyNewMembersSuccess'), t('tracker.copyNewMembersSuccessDesc'))
+    })
   }
 
   // Compute breakdown
@@ -956,6 +984,14 @@ export default function DonationTrackerPage() {
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
               <span>{t('tracker.downloadExcel')}</span>
             </button>
+            {newMemberNames.length > 0 && (
+              <button onClick={copyNewMembersToClipboard} className="w-full bg-slate-500 hover:bg-slate-600 dark:bg-slate-600 dark:hover:bg-slate-500 text-white font-extrabold text-lg py-4 rounded-xl shadow-lg hover:shadow-slate-600/10 transition-all flex items-center justify-center gap-2.5 touch-target">
+                <svg className="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                <span className="text-center leading-tight">{t('tracker.copyNewMembers', { count: newMemberNames.length })}<br/>
+                  <span className="text-xs font-normal opacity-90">{t('tracker.forAddMembers')}</span>
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </section>
