@@ -8,12 +8,13 @@ interface DenominationControlsProps {
   onInput: (value: number) => void
   color: 'teal' | 'blue'
   denomination: number
+  label: string
   tabIndex: number
   fieldIds: string[]
   onFocusField: (id: string) => void
 }
 
-function DenominationControls({ count, onChange, onInput, color, denomination, tabIndex, fieldIds, onFocusField }: DenominationControlsProps) {
+function DenominationControls({ count, onChange, onInput, color, denomination, label, tabIndex, fieldIds, onFocusField }: DenominationControlsProps) {
   const colorClasses = {
     teal: {
       minus: 'bg-red-500 hover:bg-red-600 disabled:bg-red-300',
@@ -84,11 +85,11 @@ function DenominationControls({ count, onChange, onInput, color, denomination, t
           }}
         />
       </div>
-      <div className="flex gap-1 items-center w-full justify-center">
+      <div className="flex gap-2 items-center w-full justify-center">
         <button
           type="button"
-          tabIndex={-1}
-          className={`w-8 h-8 rounded ${colorClasses[color].minus} text-white font-bold text-xs disabled:opacity-30 flex items-center justify-center`}
+          aria-label={`Decrease ${label}`}
+          className={`min-w-[44px] min-h-[44px] rounded ${colorClasses[color].minus} text-white font-bold text-xs disabled:opacity-30 flex items-center justify-center`}
           onClick={() => {
             onChange(-1)
             // Re-focus the input so Safari mobile keyboard stays open
@@ -100,8 +101,8 @@ function DenominationControls({ count, onChange, onInput, color, denomination, t
         </button>
         <button
           type="button"
-          tabIndex={-1}
-          className={`w-8 h-8 rounded ${colorClasses[color].plus} text-white font-bold text-xs flex items-center justify-center`}
+          aria-label={`Increase ${label}`}
+          className={`min-w-[44px] min-h-[44px] rounded ${colorClasses[color].plus} text-white font-bold text-xs flex items-center justify-center`}
           onClick={() => {
             onChange(1)
             // Re-focus the input so Safari mobile keyboard stays open
@@ -162,6 +163,7 @@ export function DenominationRow({
           onInput={onNamedInput}
           color="blue"
           denomination={denomination.value}
+          label={denomination.label}
           tabIndex={namedTabIndex}
           fieldIds={allFieldIds}
           onFocusField={onFocusField}
@@ -172,16 +174,17 @@ export function DenominationRow({
           onInput={onAnonymousInput}
           color="teal"
           denomination={denomination.value}
+          label={denomination.label}
           tabIndex={anonymousTabIndex}
           fieldIds={allFieldIds}
           onFocusField={onFocusField}
         />
       </div>
       <div className="grid grid-cols-[1fr_1fr] gap-2 mt-1">
-        <div className="text-[9px] font-medium text-blue-600 dark:text-blue-400 text-center">
+        <div className="text-xs font-medium text-blue-600 dark:text-blue-400 text-center">
           {formatCurrencyAmount(namedCount * denomination.value, currency)}
         </div>
-        <div className="text-[9px] font-medium text-teal-600 dark:text-teal-400 text-center">
+        <div className="text-xs font-medium text-teal-600 dark:text-teal-400 text-center">
           {formatCurrencyAmount(anonymousCount * denomination.value, currency)}
         </div>
       </div>

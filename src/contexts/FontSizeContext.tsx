@@ -14,8 +14,8 @@ const FontSizeContext = createContext<FontSizeContextType | undefined>(undefined
 // @MX:ANCHOR Font scale multiplier mapping - central source of truth for font scaling
 const FONT_SCALE_MAP: Record<FontSize, number> = {
   normal: 1,
-  large: 1.2,
-  extraLarge: 1.5,
+  large: 1.5,
+  extraLarge: 2,
 }
 
 // @MX:ANCHOR FontSizeProvider - manages font size state with localStorage persistence

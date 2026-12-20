@@ -68,7 +68,7 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
   const isNamedMatched = Math.abs(currentTrackerTotal - namedCashTotal) < 0.01
 
   return (
-    <div className="flex bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm shrink-0 z-50" role="tablist">
+    <div className="flex pt-[env(safe-area-inset-top)] bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm shrink-0 z-50" role="tablist">
       <button
         id="tab-cash-counter"
         role="tab"
@@ -84,7 +84,7 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
       >
         <div className="font-bold">{t('tracker.tabCashCounter')}</div>
         {cashTotal && cashTotal.total > 0 && (
-          <div className="text-[10px] sm:text-xs opacity-90 leading-tight block mt-0.5 font-normal">
+          <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal">
             {t('cashCounter.totalCounted')}: {currencySymbol} {cashTotal.total.toLocaleString()}<br/>
             <span className="opacity-75 tracking-tight">{t('cashCounter.named')}: {currencySymbol} {cashTotal.named.toLocaleString()} | {t('cashCounter.anonymous')}: {currencySymbol} {cashTotal.anonymous.toLocaleString()}</span>
           </div>
@@ -105,7 +105,7 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
       >
         <div className="font-bold">{t('tracker.tabDonationTracker')}</div>
         {trackerTotal !== null && (trackerTotal > 0 || namedCashTotal > 0) && (
-          <div className="text-[10px] sm:text-xs opacity-90 leading-tight block mt-0.5 font-normal">
+          <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal">
             {t('cashCounter.totalCounted')}: {currencySymbol} {currentTrackerTotal.toLocaleString()}<br/>
             <span className={isNamedMatched ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-amber-600 dark:text-amber-400 font-medium'}>
               {isNamedMatched ? t('tracker.namedMatch') : t('tracker.namedMismatch')}

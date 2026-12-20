@@ -43,6 +43,7 @@
     "decrease": "감소",
     "share": "내보내기",
     "copied": "복사됨!",
+    "copyError": "복사 실패",
     "denomination": "화폐",
     "counts": "계수",
     "confirmCurrencyChange": "화폐 변경 확인",
@@ -114,6 +115,9 @@
     "copyNewMembersSuccess": "신규성도 복사 완료",
     "copyNewMembersSuccessDesc": "클립보드에 복사되었습니다. GitHub의 add-members 워크플로우 입력란에 붙여넣기 하세요.",
     "namedMatch": "✓ 기명 합계와 일치",
-    "namedMismatch": "⚠️ 기명 합계와 불일치"
+    "namedMismatch": "⚠️ 기명 합계와 불일치",
+    "undo": "실행 취소",
+    "recordDeleted": "기록이 삭제되었습니다.",
+    "allRecordsDeleted": "모든 기록이 삭제되었습니다."
   }
 }

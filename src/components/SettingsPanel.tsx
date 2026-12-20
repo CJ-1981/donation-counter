@@ -15,7 +15,7 @@ export function SettingsPanel({ currency, targetAmount, onTargetAmountChange }: 
   return (
     <div className="border-t border-slate-200 dark:border-slate-700 px-4 py-4 bg-slate-50 dark:bg-slate-900/50">
       <div className="max-w-4xl mx-auto">
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+        <label htmlFor="target-amount" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
           {t('cashCounter.targetAmountLabel')}
         </label>
         <div className="flex gap-2 items-center">
@@ -27,7 +27,7 @@ export function SettingsPanel({ currency, targetAmount, onTargetAmountChange }: 
             type="number"
             step="0.01"
             min="0"
-            className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="flex-1 min-h-[44px] px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             placeholder="0"
             key={currency}
             value={targetAmount === 0 ? '' : targetAmount}
@@ -48,8 +48,10 @@ export function SettingsPanel({ currency, targetAmount, onTargetAmountChange }: 
             {(['normal', 'large', 'extraLarge'] as const).map((size) => (
               <button
                 key={size}
+                type="button"
+                aria-pressed={fontSize === size}
                 onClick={() => setFontSize(size)}
-                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${fontSize === size
+                className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-medium transition-colors ${fontSize === size
                     ? 'bg-blue-600 text-white'
                     : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-600'
                   }`}
