@@ -225,6 +225,11 @@ export default function DonationTrackerPage() {
   })
 
   // Undo Stack State (in-memory only)
+  const logsRef = useRef<LogEntry[]>(logs)
+  useEffect(() => {
+    logsRef.current = logs
+  }, [logs])
+
   const [undoStack, setUndoStack] = useState<LogEntry[][]>([])
   const undoStackRef = useRef<LogEntry[][]>([])
 
@@ -235,7 +240,7 @@ export default function DonationTrackerPage() {
   }, [])
 
   // Toast State
-  const [toast, setToast] = useState<{ message: string; onUndo?: () => void } | null>(null)
+  const [toast, setToast] = useState<{ message: string; variant?: 'success' | 'undo'; onUndo?: () => void } | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const dismissToast = useCallback(() => {
@@ -246,8 +251,8 @@ export default function DonationTrackerPage() {
     setToast(null)
   }, [])
 
-  const showToast = useCallback((message: string, options?: { onUndo?: () => void; duration?: number }) => {
-    setToast({ message, onUndo: options?.onUndo })
+  const showToast = useCallback((message: string, options?: { variant?: 'success' | 'undo'; onUndo?: () => void; duration?: number }) => {
+    setToast({ message, variant: options?.variant ?? 'success', onUndo: options?.onUndo })
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     toastTimerRef.current = setTimeout(() => {
       toastTimerRef.current = null
@@ -260,11 +265,38 @@ export default function DonationTrackerPage() {
     if (stack.length === 0) return
     const last = stack[stack.length - 1]
     const next = stack.slice(0, -1)
+    const current = logsRef.current
+
+    const lastIds = new Set(last.map(l => l.id))
+    const currentIds = new Set(current.map(l => l.id))
+    const addedEntries = current.filter(l => !lastIds.has(l.id))
+    const removedEntries = last.filter(l => !currentIds.has(l.id))
+
+    const formatEntrySummary = (entry: LogEntry) => {
+      const displayName = entry.name === '__anonymous__' ? t('tracker.anonymousRaw') : entry.name
+      const displayType = DEFAULT_TYPES_KEYS.includes(entry.type) ? t(entry.type) : entry.type
+      const displayAmount = entry.amount.toLocaleString(i18n.language === 'ko' ? 'ko-KR' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      return `${displayName} • ${displayType} • ${displayAmount}`
+    }
+
+    const undonePrefix = t('tracker.undonePrefix', 'Undone')
+    let undoMessage: string
+    if (addedEntries.length === 1 && removedEntries.length === 0) {
+      undoMessage = `${undonePrefix}: ${formatEntrySummary(addedEntries[0])}`
+    } else if (removedEntries.length === 1 && addedEntries.length === 0) {
+      undoMessage = `${undonePrefix}: ${formatEntrySummary(removedEntries[0])}`
+    } else if (removedEntries.length > 1) {
+      undoMessage = `${undonePrefix}: ${t('tracker.restoredCount', { count: removedEntries.length, defaultValue: 'Restored {{count}} records' })}`
+    } else {
+      undoMessage = `${undonePrefix}: ${t('tracker.restoredCount', { count: last.length, defaultValue: 'Restored {{count}} records' })}`
+    }
+
     undoStackRef.current = next
     setUndoStack(next)
+    logsRef.current = last
     setLogs(last)
-    dismissToast()
-  }, [dismissToast])
+    showToast(undoMessage, { variant: 'undo', duration: 4000 })
+  }, [showToast, t, i18n.language])
 
   useEffect(() => {
     return () => {
@@ -713,6 +745,7 @@ export default function DonationTrackerPage() {
   }, [logs, donationTypes])
 
   return (
+    <>
     <main className="flex-grow max-w-6xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 scalable-content">
       {/* LEFT COLUMN: ADD FORM */}
       <section className="lg:col-span-7 space-y-6">
@@ -866,7 +899,7 @@ export default function DonationTrackerPage() {
                 <span>{t('tracker.selectDonationType')}</span>
               </label>
               
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 2xl:grid-cols-3 gap-3">
                 {donationTypes.map((type, idx) => {
                   const isActive = selectedType === type
                   return (
@@ -908,7 +941,7 @@ export default function DonationTrackerPage() {
                         : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800 bg-white dark:bg-slate-800'
                       }`}
                     >
-                      <span className="truncate">{getDisplayType(type)}</span>
+                      <span className="min-w-0 text-left leading-tight">{getDisplayType(type)}</span>
                       {isActive && <span className="text-violet-600 font-black text-lg ml-1 shrink-0">✓</span>}
                     </button>
                   )
@@ -962,8 +995,8 @@ export default function DonationTrackerPage() {
           <div className="absolute -left-10 -top-10 w-32 h-32 bg-emerald-400/25 rounded-full blur-lg pointer-events-none"></div>
 
           <span className="text-emerald-100 font-extrabold tracking-wider text-xs uppercase block">{t('tracker.totalAmount')}</span>
-          <div className="text-4xl md:text-5xl font-black mt-1 flex items-baseline gap-2">
-            <span>{formatAmount(totalAmount)}</span>
+          <div className="text-3xl sm:text-4xl font-black mt-1 flex flex-wrap items-baseline gap-2 min-w-0 tabular-nums break-words">
+            <span className="min-w-0 break-words">{formatAmount(totalAmount)}</span>
           </div>
           
           <div className="flex justify-between items-center mt-6 pt-5 border-t border-emerald-500/50 text-sm">
@@ -985,21 +1018,24 @@ export default function DonationTrackerPage() {
               if (!donationTypes.includes(type) && subTotal === 0) return null
               const percentage = totalAmount > 0 ? ((subTotal / totalAmount) * 100).toFixed(1) : '0.0'
               return (
-                <div key={type} className="flex items-center justify-between text-sm font-semibold py-1.5 hover:bg-slate-50 dark:hover:bg-slate-900/50 rounded px-1 transition duration-150">
-                  <span className="truncate text-slate-700 dark:text-slate-300 flex items-center gap-1.5 pr-2">
+                <div key={type} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm font-semibold py-2 hover:bg-slate-50 dark:hover:bg-slate-900/50 rounded px-1 transition duration-150">
+                  <span className="min-w-0 text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <span className={`w-2 h-2 rounded-full ${donationTypes.includes(type) ? 'bg-violet-600' : 'bg-amber-500'} shrink-0`}></span>
-                    <span className="truncate">{getDisplayType(type)}</span>
+                    <span className="min-w-0 break-words">{getDisplayType(type)}</span>
                   </span>
-                  <span className="text-slate-900 dark:text-slate-100 font-black text-xl flex items-center justify-end">
+                  <span className="text-slate-900 dark:text-slate-100 font-black text-base sm:text-lg ml-auto flex items-baseline gap-2 shrink-0 whitespace-nowrap tabular-nums">
                     <span>{formatAmount(subTotal)}</span>
-                    <span className="text-xs text-slate-400 font-normal ml-2 min-w-[3.5rem] md:min-w-[4rem] text-right">{percentage}%</span>
+                    <span className="text-xs text-slate-400 font-normal min-w-[3.25rem] text-right">{percentage}%</span>
                   </span>
                 </div>
               )
             })}
           </div>
         </div>
+      </section>
 
+      {/* FULL-WIDTH LOGS TABLE */}
+      <section className="lg:col-span-12">
         {/* LOGS TABLE */}
         <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col" style={{minHeight: '400px'}}>
           <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3 mb-4">
@@ -1051,7 +1087,7 @@ export default function DonationTrackerPage() {
                         {currencyConfig.code || 'EUR'}
                       </td>
                       <td className="py-3 px-2 text-slate-600 dark:text-slate-400 font-semibold text-sm">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold border border-slate-200 dark:border-slate-700 inline-block max-w-[110px] truncate" title={getDisplayType(log.type)}>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold border border-slate-200 dark:border-slate-700 inline-block max-w-[110px] sm:max-w-none truncate" title={getDisplayType(log.type)}>
                           {getDisplayType(log.type)}
                         </span>
                       </td>
@@ -1094,17 +1130,32 @@ export default function DonationTrackerPage() {
           </div>
         </div>
       </section>
+    </main>
 
       {/* TOAST AND MODALS */}
       {toast && (
-        <div role="status" aria-live="polite" className="fixed top-20 left-1/2 -translate-x-1/2 z-[300] bg-emerald-600 text-white pl-4 pr-1 py-1 rounded-xl shadow-lg text-sm font-medium animate-fade-in-out flex items-center gap-2">
-          <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
-          <span>{toast.message}</span>
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-[calc(5rem+env(safe-area-inset-top))] inset-x-4 mx-auto max-w-md z-[300] text-white pl-4 pr-1 py-1.5 rounded-xl shadow-lg text-sm font-medium animate-fade-in-out flex items-center gap-2 ${
+            toast.variant === 'undo' ? 'bg-orange-600' : 'bg-emerald-600'
+          }`}
+        >
+          {toast.variant === 'undo' ? (
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4"/>
+            </svg>
+          ) : (
+            <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
+          )}
+          <span className="flex-1 min-w-0 break-words">{toast.message}</span>
           {toast.onUndo && (
             <button
               type="button"
               onClick={toast.onUndo}
-              className="min-h-[44px] px-3 inline-flex items-center justify-center rounded-lg font-bold underline underline-offset-2 hover:bg-emerald-700/80 transition shrink-0"
+              className={`min-h-[44px] px-3 inline-flex items-center justify-center rounded-lg font-bold underline underline-offset-2 transition shrink-0 ${
+                toast.variant === 'undo' ? 'hover:bg-orange-700/80' : 'hover:bg-emerald-700/80'
+              }`}
             >
               {t('tracker.undo', 'Undo')}
             </button>
@@ -1113,7 +1164,9 @@ export default function DonationTrackerPage() {
             type="button"
             onClick={dismissToast}
             aria-label={t('common.close', 'Dismiss')}
-            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-emerald-700/80 transition shrink-0"
+            className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg transition shrink-0 ${
+              toast.variant === 'undo' ? 'hover:bg-orange-700/80' : 'hover:bg-emerald-700/80'
+            }`}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
           </button>
@@ -1178,6 +1231,6 @@ export default function DonationTrackerPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   )
 }

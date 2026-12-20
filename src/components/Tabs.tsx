@@ -66,6 +66,8 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
   const namedCashTotal = cashTotal ? cashTotal.named : 0
   const currentTrackerTotal = trackerTotal !== null ? trackerTotal : 0
   const isNamedMatched = Math.abs(currentTrackerTotal - namedCashTotal) < 0.01
+  const isApplePlatform =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent)
 
   return (
     <div className="flex pt-[env(safe-area-inset-top)] bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm shrink-0 z-50" role="tablist">
@@ -74,6 +76,7 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
         role="tab"
         aria-selected={activeTab === 'cash-counter'}
         aria-controls="panel-cash-counter"
+        aria-keyshortcuts="Alt+C"
         tabIndex={activeTab === 'cash-counter' ? 0 : -1}
         onClick={() => onTabChange('cash-counter')}
         className={`flex-1 py-3 text-center transition-colors ${
@@ -82,7 +85,12 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
             : 'text-slate-500 dark:text-slate-400 border-b-4 border-transparent hover:text-violet-600 dark:hover:text-violet-300 hover:bg-slate-50 dark:hover:bg-slate-800'
         }`}
       >
-        <div className="font-bold">{t('tracker.tabCashCounter')}</div>
+        <div className="font-bold">
+          {t('tracker.tabCashCounter')}
+          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 ml-1.5 text-xs font-mono font-medium rounded border border-current/25 opacity-70">
+            {isApplePlatform ? '⌥C' : 'Alt+C'}
+          </kbd>
+        </div>
         {cashTotal && cashTotal.total > 0 && (
           <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal">
             {t('cashCounter.totalCounted')}: {currencySymbol} {cashTotal.total.toLocaleString()}<br/>
@@ -95,6 +103,7 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
         role="tab"
         aria-selected={activeTab === 'donation-tracker'}
         aria-controls="panel-donation-tracker"
+        aria-keyshortcuts="Alt+D"
         tabIndex={activeTab === 'donation-tracker' ? 0 : -1}
         onClick={() => onTabChange('donation-tracker')}
         className={`flex-1 py-3 text-center transition-colors ${
@@ -103,7 +112,12 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
             : 'text-slate-500 dark:text-slate-400 border-b-4 border-transparent hover:text-violet-600 dark:hover:text-violet-300 hover:bg-slate-50 dark:hover:bg-slate-800'
         }`}
       >
-        <div className="font-bold">{t('tracker.tabDonationTracker')}</div>
+        <div className="font-bold">
+          {t('tracker.tabDonationTracker')}
+          <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 ml-1.5 text-xs font-mono font-medium rounded border border-current/25 opacity-70">
+            {isApplePlatform ? '⌥D' : 'Alt+D'}
+          </kbd>
+        </div>
         {trackerTotal !== null && (trackerTotal > 0 || namedCashTotal > 0) && (
           <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal">
             {t('cashCounter.totalCounted')}: {currencySymbol} {currentTrackerTotal.toLocaleString()}<br/>

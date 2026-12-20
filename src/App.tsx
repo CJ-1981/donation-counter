@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import CashCounterPage from './pages/CashCounterPage'
 import DonationTrackerPage from './pages/DonationTrackerPage'
 import { Tabs } from './components/Tabs'
@@ -118,6 +118,35 @@ function App() {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     }
   }, [getActiveScrollRef])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (document.querySelector('[role="dialog"]')) return
+
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+
+      if (e.code === 'KeyC') {
+        e.preventDefault()
+        setActiveTab('cash-counter')
+      } else if (e.code === 'KeyD') {
+        e.preventDefault()
+        setActiveTab('donation-tracker')
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   return (
     <div

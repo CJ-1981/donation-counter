@@ -117,6 +117,8 @@
     "namedMatch": "✓ Matches named total",
     "namedMismatch": "⚠️ Mismatches named total",
     "undo": "Undo",
+    "undonePrefix": "Undone",
+    "restoredCount": "Restored {{count}} records",
     "recordDeleted": "Record deleted",
     "allRecordsDeleted": "All records cleared"
   }
