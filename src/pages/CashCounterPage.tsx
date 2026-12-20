@@ -159,9 +159,11 @@ export default function CashCounterPage() {
   })
   const [copySuccess, setCopySuccess] = useState(false)
   const [copyError, setCopyError] = useState(false)
+  const [showClearConfirm, setShowClearConfirm] = useState(false)
   const [showConfig, setShowConfig] = useState(false)
   const settingsPanelRef = useRef<HTMLDivElement>(null)
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // Close settings when clicking outside
   useEffect(() => {
@@ -332,12 +334,19 @@ export default function CashCounterPage() {
   }, [])
 
   const handleClearAll = useCallback(() => {
-    if (confirm(t('cashCounter.confirmClearAll'))) {
-      setState(createEmptyState(config.currency))
-      localStorage.removeItem('cashcounter_standalone')
-      saveConfig({ ...config, targetAmount: 0 })
-    }
-  }, [t, config, saveConfig])
+    setShowClearConfirm(true)
+  }, [])
+
+  const handleClearAllConfirm = useCallback(() => {
+    setState(createEmptyState(config.currency))
+    localStorage.removeItem('cashcounter_standalone')
+    saveConfig({ ...config, targetAmount: 0 })
+    setShowClearConfirm(false)
+  }, [config, saveConfig])
+
+  const handleClearAllCancel = useCallback(() => {
+    setShowClearConfirm(false)
+  }, [])
 
   const isStateEmpty = useCallback((stateToCheck: CashCounterState): boolean => {
     const totalAnonymous = Object.values(stateToCheck.anonymous).reduce((sum, count) => sum + count, 0)
@@ -375,6 +384,31 @@ export default function CashCounterPage() {
       showCurrencyConfirm: false,
       pendingCurrency: null
     })
+  }, [])
+
+  // Dismiss confirmation modals with Escape key
+  useEffect(() => {
+    if (!currencyChange.showCurrencyConfirm && !showClearConfirm) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (currencyChange.showCurrencyConfirm) {
+          handleCurrencyChangeCancel()
+        } else if (showClearConfirm) {
+          handleClearAllCancel()
+        }
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [currencyChange.showCurrencyConfirm, showClearConfirm, handleCurrencyChangeCancel, handleClearAllCancel])
+
+  // Clear copy feedback timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current)
+      }
+    }
   }, [])
 
   // @MX:ANCHOR: Public API for exporting cash counter data as markdown
@@ -484,18 +518,31 @@ export default function CashCounterPage() {
 
     const markdown = lines.join('\n')
 
+    const scheduleCopyReset = (isError: boolean) => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current)
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        if (isError) {
+          setCopyError(false)
+        } else {
+          setCopySuccess(false)
+        }
+        copyTimeoutRef.current = undefined
+      }, isError ? 6000 : 4000)
+    }
+
     const copyWithFallback = () => {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(markdown).then(() => {
           setCopyError(false)
           setCopySuccess(true)
-          // @MX:NOTE: 2000ms success feedback timeout for user visibility
-          setTimeout(() => setCopySuccess(false), 2000)
+          scheduleCopyReset(false)
         }).catch(err => {
           console.error('Copy failed:', err)
           setCopySuccess(false)
           setCopyError(true)
-          setTimeout(() => setCopyError(false), 3000)
+          scheduleCopyReset(true)
         })
       } else {
         try {
@@ -510,7 +557,7 @@ export default function CashCounterPage() {
           if (successful) {
             setCopyError(false)
             setCopySuccess(true)
-            setTimeout(() => setCopySuccess(false), 2000)
+            scheduleCopyReset(false)
           } else {
             throw new Error('execCommand copy failed')
           }
@@ -518,7 +565,7 @@ export default function CashCounterPage() {
           console.error('Fallback copy failed:', err)
           setCopySuccess(false)
           setCopyError(true)
-          setTimeout(() => setCopyError(false), 3000)
+          scheduleCopyReset(true)
         }
       }
     }
@@ -587,11 +634,16 @@ export default function CashCounterPage() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleGearClick}
-              className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
               aria-label={t('common.settings')}
+              aria-expanded={showConfig}
             >
-              <span className="text-2xl">⚙️</span>
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
             </button>
             <LanguageSelector />
           </div>
@@ -614,12 +666,12 @@ export default function CashCounterPage() {
         <div className="mb-4">
           <div className="grid grid-cols-[1fr_1fr] gap-2">
             <div className="px-2 py-1 bg-blue-50 dark:bg-blue-900/20 rounded-md border border-blue-200 dark:border-blue-800/50">
-              <div className="text-[10px] font-medium text-blue-700 dark:text-blue-400 text-center">
+              <div className="text-xs font-medium text-blue-700 dark:text-blue-400 text-center">
                 {t('cashCounter.named')}
               </div>
             </div>
             <div className="px-2 py-1 bg-teal-50 dark:bg-teal-900/20 rounded-md border border-teal-200 dark:border-teal-800/50">
-              <div className="text-[10px] font-medium text-teal-700 dark:text-teal-400 text-center">
+              <div className="text-xs font-medium text-teal-700 dark:text-teal-400 text-center">
                 {t('cashCounter.anonymous')}
               </div>
             </div>
@@ -757,32 +809,57 @@ export default function CashCounterPage() {
           )}
 
           {/* Action Buttons */}
-          <div className="flex justify-between items-center mt-6 pt-6 border-t border-slate-200 dark:border-slate-700 reduced-scale">
+          <div className="flex justify-between items-center gap-2 mt-6 pt-6 border-t border-slate-200 dark:border-slate-700 reduced-scale">
             <button
               type="button"
               onClick={handleClearAll}
-              className="min-w-[100px] px-6 py-2 rounded-lg flex items-center justify-center text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium text-nowrap"
+              className="min-w-[100px] min-h-[44px] px-6 py-2 rounded-lg flex items-center justify-center text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium text-nowrap"
             >
               {t('cashCounter.clearAll')}
             </button>
-            <button
-              type="button"
-              onClick={handleShare}
-              className={`min-w-[100px] px-6 py-2 rounded-lg flex items-center justify-center transition-colors font-medium text-nowrap ${copyError 
-                  ? 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400' 
-                  : copySuccess
-                  ? 'bg-green-100 dark:bg-green-900/20 text-green-600 dark:text-green-400'
-                  : 'bg-indigo-100 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/30'
-                }`}
-            >
-              {copyError ? (
-                <span>{t('cashCounter.copyError') || 'Failed to copy'}</span>
-              ) : copySuccess ? (
-                <span>{t('cashCounter.copied')}</span>
-              ) : (
-                <span>{t('cashCounter.share')}</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleShare}
+                className={`min-w-[100px] min-h-[44px] px-6 py-2 rounded-lg flex items-center justify-center transition-colors font-medium text-nowrap ${copyError
+                    ? 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'
+                    : copySuccess
+                      ? 'bg-green-100 dark:bg-green-900/20 text-green-600 dark:text-green-400'
+                      : 'bg-indigo-100 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/30'
+                  }`}
+              >
+                <span aria-live="polite">
+                  {copyError
+                    ? (t('cashCounter.copyError') || 'Failed to copy')
+                    : copySuccess
+                      ? t('cashCounter.copied')
+                      : t('cashCounter.share')}
+                </span>
+              </button>
+              {copyError && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (copyTimeoutRef.current) {
+                      clearTimeout(copyTimeoutRef.current)
+                      copyTimeoutRef.current = undefined
+                    }
+                    setCopyError(false)
+                  }}
+                  aria-label={t('common.close')}
+                  className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                >
+                  ×
+                </button>
               )}
-            </button>
+            </div>
+          </div>
+          <div role="status" aria-live="polite" className="sr-only">
+            {copyError
+              ? (t('cashCounter.copyError') || 'Failed to copy')
+              : copySuccess
+                ? t('cashCounter.copied')
+                : ''}
           </div>
         </div>
       </main>
@@ -796,9 +873,17 @@ export default function CashCounterPage() {
             aria-hidden="true"
           />
           <div className="fixed inset-0 z-[299] flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2">
-                <span>⚠️</span>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="currency-change-modal-title"
+              className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700"
+            >
+              <h2
+                id="currency-change-modal-title"
+                className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2"
+              >
+                <span aria-hidden="true">⚠️</span>
                 <span>{t('cashCounter.confirmCurrencyChange')}</span>
               </h2>
               <p className="text-slate-700 dark:text-slate-300 mb-6">
@@ -806,16 +891,64 @@ export default function CashCounterPage() {
               </p>
               <div className="flex gap-3 justify-end">
                 <button
+                  type="button"
                   onClick={handleCurrencyChangeCancel}
-                  className="px-4 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors font-medium"
+                  className="min-h-[44px] px-4 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors font-medium"
                 >
                   {t('common.cancel')}
                 </button>
                 <button
+                  type="button"
                   onClick={handleCurrencyChangeConfirm}
-                  className="px-4 py-2 rounded-lg bg-red-600 dark:bg-red-700 hover:bg-red-700 dark:hover:bg-red-600 text-white transition-colors font-medium"
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-red-600 dark:bg-red-700 hover:bg-red-700 dark:hover:bg-red-600 text-white transition-colors font-medium"
                 >
                   {t('cashCounter.changeCurrencyAndReset')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Clear All Confirmation Modal */}
+      {showClearConfirm && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/50 z-[298]"
+            onClick={handleClearAllCancel}
+            aria-hidden="true"
+          />
+          <div className="fixed inset-0 z-[299] flex items-center justify-center p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="clear-all-modal-title"
+              className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700"
+            >
+              <h2
+                id="clear-all-modal-title"
+                className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2"
+              >
+                <span aria-hidden="true">⚠️</span>
+                <span>{t('cashCounter.clearAll')}</span>
+              </h2>
+              <p className="text-slate-700 dark:text-slate-300 mb-6">
+                {t('cashCounter.confirmClearAll')}
+              </p>
+              <div className="flex gap-3 justify-end">
+                <button
+                  type="button"
+                  onClick={handleClearAllCancel}
+                  className="min-h-[44px] px-4 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors font-medium"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAllConfirm}
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-red-600 dark:bg-red-700 hover:bg-red-700 dark:hover:bg-red-600 text-white transition-colors font-medium"
+                >
+                  {t('cashCounter.clearAll')}
                 </button>
               </div>
             </div>

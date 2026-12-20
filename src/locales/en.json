@@ -43,6 +43,7 @@
     "decrease": "Decrease",
     "share": "Export",
     "copied": "Copied!",
+    "copyError": "Failed to copy",
     "denomination": "Denomination",
     "counts": "Counts",
     "confirmCurrencyChange": "Confirm Currency Change",
@@ -114,6 +115,9 @@
     "copyNewMembersSuccess": "New Members Copied",
     "copyNewMembersSuccessDesc": "Copied to clipboard. Paste into the add-members GitHub workflow input.",
     "namedMatch": "✓ Matches named total",
-    "namedMismatch": "⚠️ Mismatches named total"
+    "namedMismatch": "⚠️ Mismatches named total",
+    "undo": "Undo",
+    "recordDeleted": "Record deleted",
+    "allRecordsDeleted": "All records cleared"
   }
 }
