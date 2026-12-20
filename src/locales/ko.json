@@ -117,6 +117,8 @@
     "namedMatch": "✓ 기명 합계와 일치",
     "namedMismatch": "⚠️ 기명 합계와 불일치",
     "undo": "실행 취소",
+    "undonePrefix": "실행 취소됨",
+    "restoredCount": "{{count}}개 기록 복원됨",
     "recordDeleted": "기록이 삭제되었습니다.",
     "allRecordsDeleted": "모든 기록이 삭제되었습니다."
   }
