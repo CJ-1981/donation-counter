@@ -67,6 +67,7 @@
     "editRecord": "기록 수정",
     "saveChanges": "수정 완료",
     "updatedPrefix": "수정됨",
+    "excludedCurrencyCount": "타 화폐 {{count}}건 합계 제외",
     "confirmDeleteRecord": "{{name}}님의 {{amount}} ({{type}}) 기록을 삭제하시겠습니까?",
     "deleteAll": "전체 삭제",
     "deleteAllShort": "전체삭제",

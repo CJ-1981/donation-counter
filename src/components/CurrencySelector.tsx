@@ -84,7 +84,7 @@ export function CurrencySelector({ currency, onCurrencyChange }: CurrencySelecto
         <>
           <div className="fixed inset-0 z-[199]" onClick={() => setCurrencyOpen(false)} aria-hidden="true" />
           <div 
-            className="absolute right-0 mt-2 min-w-max bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 z-[200] overflow-hidden max-h-60 overflow-y-auto"
+            className="absolute left-0 mt-2 min-w-max max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 z-[200] overflow-hidden max-h-60 overflow-y-auto"
             onKeyDown={handleDropdownKeyDown}
             role="menu"
           >
