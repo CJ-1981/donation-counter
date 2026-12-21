@@ -70,7 +70,10 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
     typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent)
 
   return (
-    <div className="flex pt-[env(safe-area-inset-top)] bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm shrink-0 z-50" role="tablist">
+    <div
+      className="order-last md:order-first flex pb-[env(safe-area-inset-bottom)] md:pb-0 md:pt-[env(safe-area-inset-top)] bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-t md:border-t-0 md:border-b border-slate-200 dark:border-slate-800 shadow-sm shrink-0 z-50"
+      role="tablist"
+    >
       <button
         id="tab-cash-counter"
         role="tab"
@@ -79,10 +82,10 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
         aria-keyshortcuts="Alt+C"
         tabIndex={activeTab === 'cash-counter' ? 0 : -1}
         onClick={() => onTabChange('cash-counter')}
-        className={`flex-1 py-3 text-center transition-colors ${
+        className={`flex-1 py-2.5 md:py-3 text-center transition-colors ${
           activeTab === 'cash-counter'
-            ? 'text-violet-600 dark:text-violet-400 border-b-4 border-violet-600 dark:border-violet-500 bg-violet-50 dark:bg-slate-800/50'
-            : 'text-slate-500 dark:text-slate-400 border-b-4 border-transparent hover:text-violet-600 dark:hover:text-violet-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+            ? 'text-violet-600 dark:text-violet-400 border-t-4 md:border-t-0 md:border-b-4 border-violet-600 dark:border-violet-500 bg-violet-50/80 dark:bg-slate-800/60'
+            : 'text-slate-500 dark:text-slate-400 border-t-4 md:border-t-0 md:border-b-4 border-transparent hover:text-violet-600 dark:hover:text-violet-300 hover:bg-slate-50/80 dark:hover:bg-slate-800/60'
         }`}
       >
         <div className="font-bold">
@@ -92,7 +95,7 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
           </kbd>
         </div>
         {cashTotal && cashTotal.total > 0 && (
-          <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal">
+          <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal tabular-nums">
             {t('cashCounter.totalCounted')}: {currencySymbol} {cashTotal.total.toLocaleString()}<br/>
             <span className="opacity-75 tracking-tight">{t('cashCounter.named')}: {currencySymbol} {cashTotal.named.toLocaleString()} | {t('cashCounter.anonymous')}: {currencySymbol} {cashTotal.anonymous.toLocaleString()}</span>
           </div>
@@ -106,10 +109,10 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
         aria-keyshortcuts="Alt+D"
         tabIndex={activeTab === 'donation-tracker' ? 0 : -1}
         onClick={() => onTabChange('donation-tracker')}
-        className={`flex-1 py-3 text-center transition-colors ${
+        className={`flex-1 py-2.5 md:py-3 text-center transition-colors ${
           activeTab === 'donation-tracker'
-            ? 'text-violet-600 dark:text-violet-400 border-b-4 border-violet-600 dark:border-violet-500 bg-violet-50 dark:bg-slate-800/50'
-            : 'text-slate-500 dark:text-slate-400 border-b-4 border-transparent hover:text-violet-600 dark:hover:text-violet-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+            ? 'text-violet-600 dark:text-violet-400 border-t-4 md:border-t-0 md:border-b-4 border-violet-600 dark:border-violet-500 bg-violet-50/80 dark:bg-slate-800/60'
+            : 'text-slate-500 dark:text-slate-400 border-t-4 md:border-t-0 md:border-b-4 border-transparent hover:text-violet-600 dark:hover:text-violet-300 hover:bg-slate-50/80 dark:hover:bg-slate-800/60'
         }`}
       >
         <div className="font-bold">
@@ -119,7 +122,7 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
           </kbd>
         </div>
         {trackerTotal !== null && (trackerTotal > 0 || namedCashTotal > 0) && (
-          <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal">
+          <div className="text-xs opacity-90 leading-tight block mt-0.5 font-normal tabular-nums">
             {t('cashCounter.totalCounted')}: {currencySymbol} {currentTrackerTotal.toLocaleString()}<br/>
             <span className={isNamedMatched ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-amber-600 dark:text-amber-400 font-medium'}>
               {isNamedMatched ? t('tracker.namedMatch') : t('tracker.namedMismatch')}

@@ -16,7 +16,10 @@
     "fontSize": "글꼴 크기",
     "fontSizeNormal": "보통",
     "fontSizeLarge": "큼",
-    "fontSizeExtraLarge": "매우 큼"
+    "fontSizeExtraLarge": "매우 큼",
+    "autoClearNote": "계수 및 헌금 기록은 브라우저에 로컬 저장되며 24시간 후 자동으로 삭제됩니다.",
+    "switchToLight": "라이트 모드로 전환",
+    "switchToDark": "다크 모드로 전환"
   },
   "language": {
     "selectLanguage": "언어 선택",
@@ -50,7 +53,8 @@
     "currencyChangeWarning": "현재 화폐 단위로 계수된 데이터가 있습니다. 화폐 단위를 변경하면 모든 계수 데이터가 0으로 초기화됩니다.",
     "changeCurrencyAndReset": "화폐 변경 및 초기화",
     "excelExport": "엑셀 붙여넣기용",
-    "targetAmountLabel": "거래 총액 (비교용, 선택 사항)"
+    "targetAmountLabel": "거래 총액 (비교용, 선택 사항)",
+    "allCleared": "계수 기록이 초기화되었습니다."
   },
   "tracker": {
     "invalidKey": "유효하지 않은 키입니다. 자동완성이 잠금 상태로 유지됩니다.",
@@ -60,6 +64,9 @@
     "enterAmount": "금액을 올바르게 입력해 주십시오.",
     "enterType": "헌금 종류를 입력해 주십시오.",
     "deleteRecord": "기록 삭제",
+    "editRecord": "기록 수정",
+    "saveChanges": "수정 완료",
+    "updatedPrefix": "수정됨",
     "confirmDeleteRecord": "{{name}}님의 {{amount}} ({{type}}) 기록을 삭제하시겠습니까?",
     "deleteAll": "전체 삭제",
     "deleteAllShort": "전체삭제",

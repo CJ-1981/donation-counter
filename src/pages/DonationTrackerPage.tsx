@@ -130,6 +130,7 @@ export default function DonationTrackerPage() {
   const [nameInput, setNameInput] = useState('')
   const [amountInput, setAmountInput] = useState('')
   const [customType, setCustomType] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const finalType = customType.trim() || selectedType
   const currentDisplayType = getDisplayType(finalType)
@@ -543,7 +544,19 @@ export default function DonationTrackerPage() {
 
     const snapshot = logs
     pushUndo(snapshot)
-    setLogs(prev => [...prev, newLog])
+
+    if (editingId) {
+      const updatedLog: LogEntry = {
+        id: editingId,
+        name: logName,
+        amount: amountVal,
+        type: finalSubmitType
+      }
+      setLogs(prev => prev.map(l => l.id === editingId ? updatedLog : l))
+      setEditingId(null)
+    } else {
+      setLogs(prev => [...prev, newLog])
+    }
     
     if (!isAnonymousEntry) {
       const updatedHistory = [name, ...nameHistory.filter(n => n !== name)].slice(0, 10)
@@ -563,10 +576,35 @@ export default function DonationTrackerPage() {
     const displayName = logName === '__anonymous__' ? t('tracker.anonymousRaw') : logName
     const displayType = getDisplayType(finalSubmitType)
     const displayAmount = formatAmount(amountVal)
-    showToast(`${displayName} • ${displayType} • ${displayAmount}`, { onUndo: handleUndo, duration: 7000 })
+    showToast(
+      editingId ? `${t('tracker.updatedPrefix', 'Updated')}: ${displayName} • ${displayType} • ${displayAmount}` : `${displayName} • ${displayType} • ${displayAmount}`,
+      { onUndo: handleUndo, duration: 7000 }
+    )
 
     // Focus name input for continuous rapid entry
     document.getElementById('memberNameInput')?.focus()
+  }
+
+  const startEditRow = (log: LogEntry) => {
+    setEditingId(log.id)
+    setNameInput(log.name)
+    setAmountInput(String(log.amount))
+    if (donationTypes.includes(log.type)) {
+      setSelectedType(log.type)
+      setCustomType('')
+    } else {
+      setSelectedType(donationTypes[0] || DEFAULT_TYPES_KEYS[0])
+      setCustomType(log.type)
+    }
+    setShowDropdown(false)
+    document.getElementById('memberNameInput')?.focus()
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setNameInput('')
+    setAmountInput('')
+    setShowDropdown(false)
   }
 
   const showModal = (title: string, description: React.ReactNode, isConfirm = false, onConfirm: (() => void) | null = null, confirmText = t('common.ok')) => {
@@ -748,41 +786,40 @@ export default function DonationTrackerPage() {
     <>
     <main className="flex-grow max-w-6xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 scalable-content">
       {/* LEFT COLUMN: ADD FORM */}
-      <section className="lg:col-span-7 space-y-6">
-        <div className="bg-white dark:bg-slate-800 p-6 md:p-8 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 space-y-6">
+      <section className="lg:col-span-7 flex flex-col">
+        <div className="bg-white dark:bg-slate-800 p-6 md:p-8 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 space-y-6 flex-1">
           <form onSubmit={handleFormSubmit} className="space-y-5">
             {/* NAME INPUT */}
             <div className="relative" ref={searchDropdownRef}>
-              <div className="flex flex-wrap justify-between items-center gap-2 mb-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="memberNameInput" className="block text-lg font-bold text-slate-700 dark:text-slate-300">
-                    <span>{t('tracker.name')}</span>
-                  </label>
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <label htmlFor="memberNameInput" className="block text-lg font-bold text-slate-700 dark:text-slate-300">
+                  <span>{t('tracker.name')}</span>
+                </label>
+                {isUnlocked ? (
+                  <span
+                    role="status"
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 text-xs font-bold bg-emerald-100 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300"
+                  >
+                    <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                    <span>{t('tracker.autoCompleteOn')}</span>
+                  </span>
+                ) : (
                   <button
                     type="button"
                     onClick={() => setShowKeyModal(true)}
-                    aria-label={isUnlocked ? t('tracker.autoCompleteOn') : t('tracker.enableAutoComplete', 'Enable Autocomplete')}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 text-xs font-bold transition-all active:scale-[0.97] touch-target ${
-                      isUnlocked
-                        ? 'bg-emerald-100 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900/50'
-                        : 'bg-violet-100 dark:bg-violet-900/40 border-violet-300 dark:border-violet-700 text-violet-800 dark:text-violet-200 hover:bg-violet-200 dark:hover:bg-violet-900/60'
-                    }`}
+                    aria-label={t('tracker.enableAutoComplete', 'Enable Autocomplete')}
+                    className="min-h-[44px] px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 text-xs font-bold transition-all active:scale-[0.97] touch-target bg-violet-100 dark:bg-violet-900/40 border-violet-300 dark:border-violet-700 text-violet-800 dark:text-violet-200 hover:bg-violet-200 dark:hover:bg-violet-900/60"
                   >
                     <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      {isUnlocked ? (
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-                      ) : (
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-                      )}
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                     </svg>
-                    <span>{isUnlocked ? t('tracker.autoCompleteOn') : t('tracker.enableAutoComplete', 'Enable Autocomplete')}</span>
+                    <span>{t('tracker.enableAutoComplete', 'Enable Autocomplete')}</span>
                   </button>
-                </div>
-                <button type="button" onClick={() => { setNameInput('__anonymous__'); setShowDropdown(false); document.getElementById('donationAmount')?.focus() }} className="min-h-[44px] px-3 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-100 dark:bg-violet-900/40 hover:bg-violet-200 dark:hover:bg-violet-900/60 active:scale-[0.97] text-violet-800 dark:text-violet-200 text-xs font-bold transition-all inline-flex items-center gap-1.5 touch-target">
-                  <span>{t('tracker.anonymous')}</span>
-                </button>
+                )}
               </div>
-              <div className="relative">
+              <div className="flex items-center gap-1 pr-1.5 border-2 border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
                 <input 
                   type="text" 
                   id="memberNameInput"
@@ -801,10 +838,13 @@ export default function DonationTrackerPage() {
                   onKeyDown={handleSearchKeydown}
                   onBlur={() => setShowDropdown(false)}
                   placeholder={t('tracker.name')} 
-                  className="w-full text-lg md:text-xl p-4 pr-12 border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:ring-4 focus:ring-violet-500/20 focus:border-violet-600 outline-none transition-all placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium dark:bg-slate-900 dark:text-slate-100"
+                  className="flex-1 min-w-0 text-lg md:text-xl p-4 pr-2 bg-transparent outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium dark:text-slate-100"
                 />
-                <button type="button" aria-label={`Clear ${t('tracker.name')}`} onClick={() => { setNameInput(''); setShowDropdown(false) }} className="absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg">
+                <button type="button" aria-label={`Clear ${t('tracker.name')}`} onClick={() => { setNameInput(''); setShowDropdown(false) }} className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+                <button type="button" onClick={() => { setNameInput('__anonymous__'); setShowDropdown(false); document.getElementById('donationAmount')?.focus() }} className="shrink-0 min-h-[44px] px-3 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-100 dark:bg-violet-900/40 hover:bg-violet-200 dark:hover:bg-violet-900/60 active:scale-[0.97] text-violet-800 dark:text-violet-200 text-xs font-bold transition-all inline-flex items-center gap-1.5 whitespace-nowrap touch-target">
+                  <span>{t('tracker.anonymous')}</span>
                 </button>
               </div>
               
@@ -979,16 +1019,33 @@ export default function DonationTrackerPage() {
               </div>
             </div>
 
-            <button type="submit" className="w-full bg-violet-600 hover:bg-violet-700 active:scale-[0.98] text-white font-extrabold text-xl py-4 rounded-xl shadow-lg shadow-violet-600/15 transition-all flex items-center justify-center gap-3 mt-4 focus:outline-none focus:ring-4 focus:ring-violet-500/40">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-              <span>{t('tracker.submit')}</span>
-            </button>
+            <div className="flex gap-2 mt-4">
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="px-5 py-4 min-h-[44px] rounded-xl border-2 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold text-base transition-all shrink-0"
+                >
+                  {t('tracker.cancel')}
+                </button>
+              )}
+              <button type="submit" className="flex-1 bg-violet-600 hover:bg-violet-700 active:scale-[0.98] text-white font-extrabold text-xl py-4 rounded-xl shadow-lg shadow-violet-600/15 transition-all flex items-center justify-center gap-3 focus:outline-none focus:ring-4 focus:ring-violet-500/40">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  {editingId ? (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"/>
+                  ) : (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                  )}
+                </svg>
+                <span>{editingId ? t('tracker.saveChanges', 'Save Changes') : t('tracker.submit')}</span>
+              </button>
+            </div>
           </form>
         </div>
       </section>
 
       {/* RIGHT COLUMN */}
-      <section className="lg:col-span-5 space-y-6">
+      <section className="lg:col-span-5 flex flex-col gap-6">
         <div className="bg-emerald-600 text-white p-6 rounded-2xl shadow-lg relative overflow-hidden">
           <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-emerald-500/35 rounded-full blur-xl pointer-events-none"></div>
           <div className="absolute -left-10 -top-10 w-32 h-32 bg-emerald-400/25 rounded-full blur-lg pointer-events-none"></div>
@@ -1007,7 +1064,7 @@ export default function DonationTrackerPage() {
         </div>
 
         {/* Breakdowns */}
-        <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700">
+        <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex-1 flex flex-col">
           <h3 className="text-lg font-black text-slate-800 dark:text-slate-200 border-b border-slate-100 dark:border-slate-700 pb-2.5 mb-3">
             <span>{t('tracker.subtotals')}</span>
           </h3>
@@ -1078,7 +1135,12 @@ export default function DonationTrackerPage() {
                   </tr>
                 ) : (
                   [...logs].reverse().map(log => (
-                    <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition border-b border-slate-100 dark:border-slate-700 group">
+                    <tr
+                      key={log.id}
+                      className={`hover:bg-slate-50 dark:hover:bg-slate-900/50 transition border-b border-slate-100 dark:border-slate-700 group ${
+                        editingId === log.id ? 'bg-violet-50/70 dark:bg-violet-900/20' : ''
+                      }`}
+                    >
                       <td className="py-3 px-2 font-medium text-slate-900 dark:text-slate-100 text-sm sm:text-lg">
                         <div className="truncate max-w-[120px] sm:max-w-none">{log.name === '__anonymous__' ? t('tracker.anonymousRaw') : log.name}</div>
                       </td>
@@ -1090,14 +1152,17 @@ export default function DonationTrackerPage() {
                           {getDisplayType(log.type)}
                         </span>
                       </td>
-                      <td className="py-3 px-2 text-right font-black text-slate-900 dark:text-slate-100 text-sm sm:text-lg">
+                      <td className="py-3 px-2 text-right font-black text-slate-900 dark:text-slate-100 text-sm sm:text-lg tabular-nums">
                         <span className="font-medium">
                           {formatAmount(log.amount)}
                         </span>
                       </td>
-                      <td className="py-3 px-1 text-center">
-                        <button onClick={() => deleteRow(log.id)} className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 min-w-[44px] min-h-[44px] p-1.5 rounded-lg transition touch-target inline-flex items-center justify-center opacity-80 hover:opacity-100" title={t('tracker.deleteRecord')} aria-label={t('tracker.deleteRecord')}>
-                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                      <td className="py-3 px-1 text-center whitespace-nowrap">
+                        <button type="button" onClick={() => startEditRow(log)} className="text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/30 min-w-[44px] min-h-[44px] p-1.5 rounded-lg transition touch-target inline-flex items-center justify-center opacity-80 hover:opacity-100" title={t('tracker.editRecord', 'Edit record')} aria-label={t('tracker.editRecord', 'Edit record')}>
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                        </button>
+                        <button type="button" onClick={() => deleteRow(log.id)} className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 min-w-[44px] min-h-[44px] p-1.5 rounded-lg transition touch-target inline-flex items-center justify-center opacity-80 hover:opacity-100" title={t('tracker.deleteRecord')} aria-label={t('tracker.deleteRecord')}>
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         </button>
                       </td>
                     </tr>
@@ -1108,24 +1173,43 @@ export default function DonationTrackerPage() {
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-700 flex flex-col gap-3">
-            <button onClick={copyToClipboard} disabled={logs.length === 0} className="w-full bg-violet-600 hover:bg-violet-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-extrabold text-lg py-4 rounded-xl shadow-lg hover:shadow-violet-600/10 transition-all flex items-center justify-center gap-2.5 touch-target">
-              <svg className="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-              <span className="text-center leading-tight">{t('tracker.copyClipboard')}<br/>
-                <span className="text-xs font-normal opacity-90">{t('tracker.forExcelPaste')}</span>
-              </span>
-            </button>
-            <button onClick={exportToCSV} disabled={logs.length === 0} className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-extrabold text-lg py-4 rounded-xl shadow-lg hover:shadow-emerald-600/10 transition-all flex items-center justify-center gap-2 touch-target">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-              <span>{t('tracker.downloadExcel')}</span>
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={copyToClipboard}
+                disabled={logs.length === 0}
+                className="w-full bg-violet-50 dark:bg-violet-900/30 border border-violet-300 dark:border-violet-700 hover:bg-violet-100 dark:hover:bg-violet-900/50 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:border-slate-200 dark:disabled:border-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-violet-800 dark:text-violet-200 font-bold text-base py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2.5 touch-target active:scale-[0.98]"
+              >
+                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                <span className="text-center leading-tight">{t('tracker.copyClipboard')}<br/>
+                  <span className="text-xs font-normal opacity-80">{t('tracker.forExcelPaste')}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={exportToCSV}
+                disabled={logs.length === 0}
+                className="w-full bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:border-slate-200 dark:disabled:border-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-emerald-800 dark:text-emerald-200 font-bold text-base py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2 touch-target active:scale-[0.98]"
+              >
+                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span>{t('tracker.downloadExcel')}</span>
+              </button>
+            </div>
             {newMemberNames.length > 0 && (
-              <button onClick={copyNewMembersToClipboard} className="w-full bg-slate-500 hover:bg-slate-600 dark:bg-slate-600 dark:hover:bg-slate-500 text-white font-extrabold text-lg py-4 rounded-xl shadow-lg hover:shadow-slate-600/10 transition-all flex items-center justify-center gap-2.5 touch-target">
-                <svg className="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+              <button
+                type="button"
+                onClick={copyNewMembersToClipboard}
+                className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-base py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2.5 touch-target active:scale-[0.98]"
+              >
+                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
                 <span className="text-center leading-tight">{t('tracker.copyNewMembers', { count: newMemberNames.length })}<br/>
-                  <span className="text-xs font-normal opacity-90">{t('tracker.forAddMembers')}</span>
+                  <span className="text-xs font-normal opacity-80">{t('tracker.forAddMembers')}</span>
                 </span>
               </button>
             )}
+            <p className="text-xs text-center text-slate-600 dark:text-slate-400 pt-1">
+              {t('common.autoClearNote', 'Counts and logs are stored locally in your browser and automatically cleared after 24 hours.')}
+            </p>
           </div>
         </div>
       </section>
@@ -1209,8 +1293,10 @@ export default function DonationTrackerPage() {
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div role="dialog" aria-modal="true" aria-labelledby="custom-modal-title" className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-700 space-y-5">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl flex-shrink-0 bg-amber-50 text-amber-600">
-                ⚠️
+              <div className="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
               </div>
               <div className="space-y-1">
                 <h3 id="custom-modal-title" className="text-xl font-extrabold text-slate-950 dark:text-slate-100">{modalState.title}</h3>

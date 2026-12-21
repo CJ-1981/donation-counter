@@ -16,7 +16,10 @@
     "fontSize": "Font Size",
     "fontSizeNormal": "Normal",
     "fontSizeLarge": "Large",
-    "fontSizeExtraLarge": "Extra Large"
+    "fontSizeExtraLarge": "Extra Large",
+    "autoClearNote": "Counts and logs are stored locally in your browser and automatically cleared after 24 hours.",
+    "switchToLight": "Switch to light mode",
+    "switchToDark": "Switch to dark mode"
   },
   "language": {
     "selectLanguage": "Select Language",
@@ -50,7 +53,8 @@
     "currencyChangeWarning": "You have denomination counts in the current currency. Changing currency will reset all denomination counts to zero.",
     "changeCurrencyAndReset": "Change Currency & Reset",
     "excelExport": "Excel Export (TSV)",
-    "targetAmountLabel": "Target Amount (optional, for comparison)"
+    "targetAmountLabel": "Target Amount (optional, for comparison)",
+    "allCleared": "Counts cleared"
   },
   "tracker": {
     "invalidKey": "Invalid key. Autocomplete remains locked.",
@@ -60,6 +64,9 @@
     "enterAmount": "Please enter a valid amount.",
     "enterType": "Please enter a donation type.",
     "deleteRecord": "Delete Record",
+    "editRecord": "Edit Record",
+    "saveChanges": "Save Changes",
+    "updatedPrefix": "Updated",
     "confirmDeleteRecord": "Delete {{name}}'s record of {{amount}} ({{type}})?",
     "deleteAll": "Delete All",
     "deleteAllShort": "Delete All",
