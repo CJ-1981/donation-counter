@@ -3,24 +3,49 @@ import CashCounterPage from './pages/CashCounterPage'
 import DonationTrackerPage from './pages/DonationTrackerPage'
 import { Tabs } from './components/Tabs'
 
-const SWIPE_THRESHOLD = 50
+const SWIPE_MIN_THRESHOLD = 90
+const SWIPE_MAX_THRESHOLD = 130
+const SWIPE_VIEWPORT_RATIO = 0.25
+const SWIPE_LOCK_DISTANCE = 16
+const SWIPE_HORIZONTAL_RATIO = 1.6
 
 function App() {
   const [activeTab, setActiveTab] = useState<'cash-counter' | 'donation-tracker'>('cash-counter')
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
   const isSwiping = useRef(false)
+  const isVerticalScroll = useRef(false)
   const touchStartCanScrollLeft = useRef(false)
   const touchStartCanScrollRight = useRef(false)
   const cashScrollRef = useRef<HTMLDivElement>(null)
   const donationScrollRef = useRef<HTMLDivElement>(null)
 
+  const resetTouchState = useCallback(() => {
+    touchStartX.current = null
+    touchStartY.current = null
+    isSwiping.current = false
+    isVerticalScroll.current = false
+  }, [])
+
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    if (e.touches.length !== 1 || document.querySelector('[role="dialog"]')) {
+      resetTouchState()
+      return
+    }
+
+    const target = e.target as HTMLElement | null
+    const tag = target?.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      resetTouchState()
+      return
+    }
+
     touchStartX.current = e.touches[0].clientX
     touchStartY.current = e.touches[0].clientY
     isSwiping.current = false
+    isVerticalScroll.current = false
 
-    let el = e.target as HTMLElement | null
+    let el = target
     let canLeft = false
     let canRight = false
 
@@ -43,32 +68,45 @@ function App() {
 
     touchStartCanScrollLeft.current = canLeft
     touchStartCanScrollRight.current = canRight
-  }, [])
+  }, [resetTouchState])
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null) return
+    if (touchStartX.current === null || touchStartY.current === null || isVerticalScroll.current) return
+    if (e.touches.length !== 1) {
+      resetTouchState()
+      return
+    }
 
-    const deltaX = e.touches[0].clientX - touchStartX.current
-    const deltaY = Math.abs(e.touches[0].clientY - touchStartY.current)
+    const absX = Math.abs(e.touches[0].clientX - touchStartX.current)
+    const absY = Math.abs(e.touches[0].clientY - touchStartY.current)
 
-    // Only treat as horizontal swipe if horizontal movement dominates
-    if (!isSwiping.current && Math.abs(deltaX) > deltaY && Math.abs(deltaX) > 10) {
+    // Once the gesture is primarily vertical, lock out tab switching for this touch
+    if (!isSwiping.current && absY > absX && absY > 10) {
+      isVerticalScroll.current = true
+      return
+    }
+
+    // Require clear horizontal dominance before entering swipe mode
+    if (!isSwiping.current && absX > SWIPE_LOCK_DISTANCE && absX > absY * SWIPE_HORIZONTAL_RATIO) {
       isSwiping.current = true
     }
-  }, [])
+  }, [resetTouchState])
 
   const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (!isSwiping.current || touchStartX.current === null) {
-      touchStartX.current = null
-      touchStartY.current = null
+    if (!isSwiping.current || isVerticalScroll.current || touchStartX.current === null || touchStartY.current === null) {
+      resetTouchState()
       return
     }
 
     const deltaX = e.changedTouches[0].clientX - touchStartX.current
-    touchStartX.current = null
-    touchStartY.current = null
+    const absY = Math.abs(e.changedTouches[0].clientY - touchStartY.current)
+    resetTouchState()
 
-    if (Math.abs(deltaX) < SWIPE_THRESHOLD) return
+    const threshold = Math.max(
+      SWIPE_MIN_THRESHOLD,
+      Math.min(SWIPE_MAX_THRESHOLD, window.innerWidth * SWIPE_VIEWPORT_RATIO)
+    )
+    if (Math.abs(deltaX) < threshold || Math.abs(deltaX) < absY * SWIPE_HORIZONTAL_RATIO) return
 
     // Check if touch target or any ancestor is horizontally scrollable in swipe direction
     let el = e.target as HTMLElement | null
@@ -102,7 +140,7 @@ function App() {
       // Swipe left → go to next tab (Donation Tracker)
       setActiveTab(prev => prev === 'cash-counter' ? 'donation-tracker' : prev)
     }
-  }, [])
+  }, [resetTouchState])
 
   const getActiveScrollRef = useCallback(() => {
     return activeTab === 'cash-counter' ? cashScrollRef : donationScrollRef
@@ -154,6 +192,7 @@ function App() {
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={resetTouchState}
     >
       <Tabs activeTab={activeTab} onTabChange={setActiveTab} />
       
