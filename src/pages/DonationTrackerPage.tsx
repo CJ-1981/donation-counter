@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import CryptoJS from 'crypto-js'
 import { useTranslation } from 'react-i18next'
-import { CURRENCY_DENOMINATIONS } from '../config/currencyDenominations'
+import { CURRENCY_DENOMINATIONS, getSupportedCurrencies } from '../config/currencyDenominations'
 
 interface LogEntry {
   id: string
   name: string
   amount: number
   type: string
+  currency?: string
 }
 
 const DEFAULT_TYPES_KEYS = ['tracker.sunday', 'tracker.tithe', 'tracker.thanksgiving', 'tracker.missions', 'tracker.special', 'tracker.sundaySchool']
@@ -131,6 +132,15 @@ export default function DonationTrackerPage() {
   const [amountInput, setAmountInput] = useState('')
   const [customType, setCustomType] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const supportedCurrencies = useMemo(() => getSupportedCurrencies(), [])
+  const mainCurrencyCode = currencyConfig.code || 'EUR'
+  const [selectedCurrency, setSelectedCurrency] = useState<string>(mainCurrencyCode)
+
+  useEffect(() => {
+    if (!editingId) {
+      setSelectedCurrency(mainCurrencyCode)
+    }
+  }, [mainCurrencyCode, editingId])
 
   const finalType = customType.trim() || selectedType
   const currentDisplayType = getDisplayType(finalType)
@@ -539,7 +549,8 @@ export default function DonationTrackerPage() {
       id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15),
       name: logName,
       amount: amountVal,
-      type: finalSubmitType
+      type: finalSubmitType,
+      currency: selectedCurrency
     }
 
     const snapshot = logs
@@ -550,7 +561,8 @@ export default function DonationTrackerPage() {
         id: editingId,
         name: logName,
         amount: amountVal,
-        type: finalSubmitType
+        type: finalSubmitType,
+        currency: selectedCurrency
       }
       setLogs(prev => prev.map(l => l.id === editingId ? updatedLog : l))
       setEditingId(null)
@@ -571,11 +583,14 @@ export default function DonationTrackerPage() {
 
     setNameInput('')
     setAmountInput('')
+    setSelectedCurrency(mainCurrencyCode)
     setShowDropdown(false)
 
     const displayName = logName === '__anonymous__' ? t('tracker.anonymousRaw') : logName
     const displayType = getDisplayType(finalSubmitType)
-    const displayAmount = formatAmount(amountVal)
+    const displayAmount = selectedCurrency !== mainCurrencyCode
+      ? `${formatAmount(amountVal)} ${selectedCurrency}`
+      : formatAmount(amountVal)
     showToast(
       editingId ? `${t('tracker.updatedPrefix', 'Updated')}: ${displayName} • ${displayType} • ${displayAmount}` : `${displayName} • ${displayType} • ${displayAmount}`,
       { onUndo: handleUndo, duration: 7000 }
@@ -589,6 +604,7 @@ export default function DonationTrackerPage() {
     setEditingId(log.id)
     setNameInput(log.name)
     setAmountInput(String(log.amount))
+    setSelectedCurrency(log.currency || mainCurrencyCode)
     if (donationTypes.includes(log.type)) {
       setSelectedType(log.type)
       setCustomType('')
@@ -604,6 +620,7 @@ export default function DonationTrackerPage() {
     setEditingId(null)
     setNameInput('')
     setAmountInput('')
+    setSelectedCurrency(mainCurrencyCode)
     setShowDropdown(false)
   }
 
@@ -669,7 +686,7 @@ export default function DonationTrackerPage() {
       const displayName = log.name === '__anonymous__' ? t('tracker.anonymousRaw') : log.name
       csvRows.push([
         escapeSpreadsheetCell(displayName), 
-        currencyConfig.code || 'EUR',
+        log.currency || mainCurrencyCode,
         log.amount.toFixed(2), 
         escapeSpreadsheetCell(getDisplayType(log.type))
       ])
@@ -730,7 +747,7 @@ export default function DonationTrackerPage() {
       const displayName = log.name === '__anonymous__' ? t('tracker.anonymousRaw') : log.name
       return [
         escapeSpreadsheetCell(displayName), 
-        currencyConfig.code || 'EUR',
+        log.currency || mainCurrencyCode,
         log.amount.toFixed(2), 
         escapeSpreadsheetCell(getDisplayType(log.type))
       ].join("\t")
@@ -769,18 +786,24 @@ export default function DonationTrackerPage() {
     })
   }
 
-  // Compute breakdown
-  const { typeSums, totalAmount } = useMemo(() => {
+  // Compute breakdown (exclude entries whose currency differs from main Cash Counter currency)
+  const { typeSums, totalAmount, otherCurrencyCount } = useMemo(() => {
     const sums: Record<string, number> = {}
     let total = 0
+    let otherCount = 0
     donationTypes.forEach(dtype => { sums[dtype] = 0 })
     logs.forEach(log => {
+      const entryCurrency = log.currency || mainCurrencyCode
+      if (entryCurrency !== mainCurrencyCode) {
+        otherCount += 1
+        return
+      }
       total += log.amount
       if (sums[log.type] === undefined) sums[log.type] = 0
       sums[log.type] += log.amount
     })
-    return { typeSums: sums, totalAmount: total }
-  }, [logs, donationTypes])
+    return { typeSums: sums, totalAmount: total, otherCurrencyCount: otherCount }
+  }, [logs, donationTypes, mainCurrencyCode])
 
   return (
     <>
@@ -884,9 +907,9 @@ export default function DonationTrackerPage() {
             {/* AMOUNT INPUT */}
             <div>
               <label htmlFor="donationAmount" className="block text-lg font-bold text-slate-700 dark:text-slate-300 mb-1">
-                <span>{t('tracker.amount')}</span> (<span className="currency-sym">{currencyConfig.code} - {currencyConfig.name}</span>)
+                <span>{t('tracker.amount')}</span>
               </label>
-              <div className="relative">
+              <div className="flex items-center gap-1 pr-1.5 border-2 border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
                 <input 
                   type="number" 
                   id="donationAmount"
@@ -910,11 +933,27 @@ export default function DonationTrackerPage() {
                       document.getElementById('memberNameInput')?.focus()
                     }
                   }}
-                  className="w-full text-2xl font-bold p-4 pr-12 border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:ring-4 focus:ring-violet-500/20 focus:border-violet-600 outline-none transition-all placeholder:text-slate-300 dark:bg-slate-900 dark:text-slate-100"
+                  className="flex-1 min-w-0 text-2xl font-bold p-4 pr-2 bg-transparent outline-none placeholder:text-slate-300 dark:text-slate-100 tabular-nums"
                 />
-                <button type="button" aria-label={`Clear ${t('tracker.amount')}`} onClick={() => setAmountInput('')} className="absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg">
+                <button type="button" aria-label={`Clear ${t('tracker.amount')}`} onClick={() => setAmountInput('')} className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
+                <select
+                  aria-label={t('tracker.currency', 'Currency')}
+                  value={selectedCurrency}
+                  onChange={e => setSelectedCurrency(e.target.value)}
+                  className={`shrink-0 min-h-[44px] px-2.5 py-1.5 rounded-lg border text-xs font-bold outline-none cursor-pointer transition-colors ${
+                    selectedCurrency !== mainCurrencyCode
+                      ? 'bg-amber-100 dark:bg-amber-900/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {supportedCurrencies.map(c => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.code}
+                    </option>
+                  ))}
+                </select>
               </div>
               {/* Quick Save — visible when amount has a value, for mobile numpad users without Return key */}
               {parseFloat(amountInput) > 0 && (
@@ -974,14 +1013,14 @@ export default function DonationTrackerPage() {
                           else document.getElementById('donationAmount')?.focus()
                         }
                       }}
-                      className={`p-3.5 font-bold text-base md:text-lg rounded-xl border-2 transition-all touch-target flex justify-between items-center focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
+                      aria-pressed={isActive}
+                      className={`p-3.5 font-bold text-base md:text-lg rounded-xl border-2 transition-all touch-target flex justify-center items-center focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
                         isActive 
                         ? 'border-violet-600 bg-violet-50 dark:bg-violet-900/40 text-violet-900 dark:text-violet-100 ring-2 ring-violet-600/10' 
                         : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800 bg-white dark:bg-slate-800'
                       }`}
                     >
-                      <span className="min-w-0 text-left leading-tight">{getDisplayType(type)}</span>
-                      {isActive && <span className="text-violet-600 font-black text-lg ml-1 shrink-0">✓</span>}
+                      <span className="min-w-0 text-center leading-tight">{getDisplayType(type)}</span>
                     </button>
                   )
                 })}
@@ -1060,6 +1099,11 @@ export default function DonationTrackerPage() {
               <span className="text-emerald-100 font-medium">{t('tracker.totalCount')}</span>
               <p className="text-xl font-bold">{logs.length} {t('tracker.countUnit')}</p>
             </div>
+            {otherCurrencyCount > 0 && (
+              <span className="text-xs font-bold bg-amber-500/90 text-white px-2.5 py-1 rounded-full shrink-0">
+                {t('tracker.excludedCurrencyCount', { count: otherCurrencyCount, defaultValue: '{{count}} other currency excluded' })}
+              </span>
+            )}
           </div>
         </div>
 
@@ -1134,7 +1178,10 @@ export default function DonationTrackerPage() {
                     </td>
                   </tr>
                 ) : (
-                  [...logs].reverse().map(log => (
+                  [...logs].reverse().map(log => {
+                    const entryCurrency = log.currency || mainCurrencyCode
+                    const isOtherCurrency = entryCurrency !== mainCurrencyCode
+                    return (
                     <tr
                       key={log.id}
                       className={`hover:bg-slate-50 dark:hover:bg-slate-900/50 transition border-b border-slate-100 dark:border-slate-700 group ${
@@ -1144,15 +1191,21 @@ export default function DonationTrackerPage() {
                       <td className="py-3 px-2 font-medium text-slate-900 dark:text-slate-100 text-sm sm:text-lg">
                         <div className="truncate max-w-[120px] sm:max-w-none">{log.name === '__anonymous__' ? t('tracker.anonymousRaw') : log.name}</div>
                       </td>
-                      <td className="py-3 px-2 text-slate-500 dark:text-slate-400 font-semibold text-xs sm:text-sm">
-                        {currencyConfig.code || 'EUR'}
+                      <td className="py-3 px-2 font-semibold text-xs sm:text-sm">
+                        {isOtherCurrency ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200">
+                            {entryCurrency}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500 dark:text-slate-400">{entryCurrency}</span>
+                        )}
                       </td>
                       <td className="py-3 px-2 text-slate-600 dark:text-slate-400 font-semibold text-sm">
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold border border-slate-200 dark:border-slate-700 inline-block max-w-[110px] sm:max-w-none truncate" title={getDisplayType(log.type)}>
                           {getDisplayType(log.type)}
                         </span>
                       </td>
-                      <td className="py-3 px-2 text-right font-black text-slate-900 dark:text-slate-100 text-sm sm:text-lg tabular-nums">
+                      <td className={`py-3 px-2 text-right font-black text-sm sm:text-lg tabular-nums ${isOtherCurrency ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-slate-100'}`}>
                         <span className="font-medium">
                           {formatAmount(log.amount)}
                         </span>
@@ -1166,7 +1219,7 @@ export default function DonationTrackerPage() {
                         </button>
                       </td>
                     </tr>
-                  ))
+                  )})
                 )}
               </tbody>
             </table>

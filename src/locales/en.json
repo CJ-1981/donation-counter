@@ -67,6 +67,7 @@
     "editRecord": "Edit Record",
     "saveChanges": "Save Changes",
     "updatedPrefix": "Updated",
+    "excludedCurrencyCount": "{{count}} other currency excluded",
     "confirmDeleteRecord": "Delete {{name}}'s record of {{amount}} ({{type}})?",
     "deleteAll": "Delete All",
     "deleteAllShort": "Delete All",

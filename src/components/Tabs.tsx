@@ -47,7 +47,10 @@ export function Tabs({ activeTab, onTabChange }: TabsProps) {
         if (trackerStr) {
           const logs = JSON.parse(trackerStr)
           if (Array.isArray(logs)) {
-            const sum = logs.reduce((acc, log) => acc + (log.amount || 0), 0)
+            const sum = logs.reduce((acc, log) => {
+              const entryCurrency = log.currency || cur
+              return entryCurrency === cur ? acc + (log.amount || 0) : acc
+            }, 0)
             setTrackerTotal(sum)
           }
         } else {
