@@ -71,6 +71,7 @@
     "copyFailedDesc": "브라우저 정책상 복사가 차단되었습니다. 다운로드 기능을 이용해 주십시오.",
     "autoCompleteOn": "자동완성 ON",
     "autoCompleteOff": "자동완성 OFF",
+    "enableAutoComplete": "자동완성 켜기",
     "anonymous": "👤 무명",
     "anonymousRaw": "무명",
     "selectDonationType": "헌금 종류 선택 및 입력",

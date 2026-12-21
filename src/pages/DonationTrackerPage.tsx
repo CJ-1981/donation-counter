@@ -753,33 +753,32 @@ export default function DonationTrackerPage() {
           <form onSubmit={handleFormSubmit} className="space-y-5">
             {/* NAME INPUT */}
             <div className="relative" ref={searchDropdownRef}>
-              <div className="flex justify-between items-center mb-1">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap justify-between items-center gap-2 mb-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor="memberNameInput" className="block text-lg font-bold text-slate-700 dark:text-slate-300">
                     <span>{t('tracker.name')}</span>
                   </label>
-                  <button type="button" onClick={() => setShowKeyModal(true)} aria-label={isUnlocked ? t('tracker.autoCompleteOn') : t('tracker.accessKeyRequired')} className="text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded transition-all hover:bg-violet-50 dark:hover:bg-violet-900/30">
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <button
+                    type="button"
+                    onClick={() => setShowKeyModal(true)}
+                    aria-label={isUnlocked ? t('tracker.autoCompleteOn') : t('tracker.enableAutoComplete', 'Enable Autocomplete')}
+                    className={`min-h-[44px] px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 text-xs font-bold transition-all active:scale-[0.97] touch-target ${
+                      isUnlocked
+                        ? 'bg-emerald-100 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900/50'
+                        : 'bg-violet-100 dark:bg-violet-900/40 border-violet-300 dark:border-violet-700 text-violet-800 dark:text-violet-200 hover:bg-violet-200 dark:hover:bg-violet-900/60'
+                    }`}
+                  >
+                    <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       {isUnlocked ? (
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                       ) : (
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                       )}
                     </svg>
+                    <span>{isUnlocked ? t('tracker.autoCompleteOn') : t('tracker.enableAutoComplete', 'Enable Autocomplete')}</span>
                   </button>
-                  {isUnlocked ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 px-2 py-0.5 rounded-full ml-1">
-                      <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
-                      {t('tracker.autoCompleteOn')}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400 px-2 py-0.5 rounded-full ml-1">
-                      <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd"/></svg>
-                      {t('tracker.autoCompleteOff')}
-                    </span>
-                  )}
                 </div>
-                <button type="button" onClick={() => { setNameInput('__anonymous__'); setShowDropdown(false); document.getElementById('donationAmount')?.focus() }} className="bg-violet-100 dark:bg-violet-900/40 hover:bg-violet-200 dark:hover:bg-violet-900/60 active:scale-[0.97] text-violet-950 dark:text-violet-100 text-sm font-extrabold px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 touch-target">
+                <button type="button" onClick={() => { setNameInput('__anonymous__'); setShowDropdown(false); document.getElementById('donationAmount')?.focus() }} className="min-h-[44px] px-3 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-100 dark:bg-violet-900/40 hover:bg-violet-200 dark:hover:bg-violet-900/60 active:scale-[0.97] text-violet-800 dark:text-violet-200 text-xs font-bold transition-all inline-flex items-center gap-1.5 touch-target">
                   <span>{t('tracker.anonymous')}</span>
                 </button>
               </div>
