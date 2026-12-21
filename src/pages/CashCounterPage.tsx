@@ -160,7 +160,35 @@ export default function CashCounterPage() {
   const [copySuccess, setCopySuccess] = useState(false)
   const [copyError, setCopyError] = useState(false)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const [clearedSnapshot, setClearedSnapshot] = useState<{ state: CashCounterState; targetAmount: number } | null>(null)
+  const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [showConfig, setShowConfig] = useState(false)
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('theme')
+      if (saved === 'dark') return true
+      if (saved === 'light') return false
+      return window.matchMedia('(prefers-color-scheme: dark)').matches
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark)
+  }, [isDark])
+
+  const handleToggleTheme = useCallback(() => {
+    setIsDark(prev => {
+      const next = !prev
+      try {
+        localStorage.setItem('theme', next ? 'dark' : 'light')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }, [])
   const settingsPanelRef = useRef<HTMLDivElement>(null)
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -338,11 +366,34 @@ export default function CashCounterPage() {
   }, [])
 
   const handleClearAllConfirm = useCallback(() => {
+    setClearedSnapshot({ state, targetAmount: config.targetAmount })
     setState(createEmptyState(config.currency))
     localStorage.removeItem('cashcounter_standalone')
     saveConfig({ ...config, targetAmount: 0 })
     setShowClearConfirm(false)
-  }, [config, saveConfig])
+    if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current)
+    undoTimeoutRef.current = setTimeout(() => {
+      setClearedSnapshot(null)
+      undoTimeoutRef.current = undefined
+    }, 7000)
+  }, [state, config, saveConfig])
+
+  const handleUndoClear = useCallback(() => {
+    if (!clearedSnapshot) return
+    if (undoTimeoutRef.current) {
+      clearTimeout(undoTimeoutRef.current)
+      undoTimeoutRef.current = undefined
+    }
+    setState(clearedSnapshot.state)
+    saveConfig({ ...config, targetAmount: clearedSnapshot.targetAmount })
+    setClearedSnapshot(null)
+  }, [clearedSnapshot, config, saveConfig])
+
+  useEffect(() => {
+    return () => {
+      if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current)
+    }
+  }, [])
 
   const handleClearAllCancel = useCallback(() => {
     setShowClearConfirm(false)
@@ -635,6 +686,23 @@ export default function CashCounterPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={handleToggleTheme}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              aria-label={isDark ? t('common.switchToLight', 'Switch to light mode') : t('common.switchToDark', 'Switch to dark mode')}
+              title={isDark ? t('common.switchToLight', 'Switch to light mode') : t('common.switchToDark', 'Switch to dark mode')}
+            >
+              {isDark ? (
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+              ) : (
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                </svg>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={handleGearClick}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
               aria-label={t('common.settings')}
@@ -662,16 +730,16 @@ export default function CashCounterPage() {
       {/* Main Content */}
       <main className="max-w-4xl mx-auto px-4 py-6 scalable-content">
         <form onSubmit={e => e.preventDefault()}>
-        {/* Column Headers */}
-        <div className="mb-4">
+        {/* Sticky Column Headers */}
+        <div className="sticky top-0 z-30 -mx-4 px-4 py-2 mb-3 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-md">
           <div className="grid grid-cols-[1fr_1fr] gap-2">
-            <div className="px-2 py-1 bg-blue-50 dark:bg-blue-900/20 rounded-md border border-blue-200 dark:border-blue-800/50">
-              <div className="text-xs font-medium text-blue-700 dark:text-blue-400 text-center">
+            <div className="px-2 py-1.5 bg-blue-50 dark:bg-blue-900/30 rounded-md border border-blue-200 dark:border-blue-800/50">
+              <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 text-center">
                 {t('cashCounter.named')}
               </div>
             </div>
-            <div className="px-2 py-1 bg-teal-50 dark:bg-teal-900/20 rounded-md border border-teal-200 dark:border-teal-800/50">
-              <div className="text-xs font-medium text-teal-700 dark:text-teal-400 text-center">
+            <div className="px-2 py-1.5 bg-teal-50 dark:bg-teal-900/30 rounded-md border border-teal-200 dark:border-teal-800/50">
+              <div className="text-xs font-semibold text-teal-700 dark:text-teal-300 text-center">
                 {t('cashCounter.anonymous')}
               </div>
             </div>
@@ -727,7 +795,7 @@ export default function CashCounterPage() {
             <div className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">
               {t('cashCounter.namedTotal')}
             </div>
-            <div className="text-xl font-bold text-blue-900 dark:text-blue-100 text-center">
+            <div className="text-xl font-bold text-blue-900 dark:text-blue-100 text-center tabular-nums">
               {formatCurrencyAmount(namedTotal, currency)}
             </div>
           </div>
@@ -735,7 +803,7 @@ export default function CashCounterPage() {
             <div className="text-xs font-medium text-teal-700 dark:text-teal-400 mb-1">
               {t('cashCounter.anonymousTotal')}
             </div>
-            <div className="text-xl font-bold text-teal-900 dark:text-teal-100 text-center">
+            <div className="text-xl font-bold text-teal-900 dark:text-teal-100 text-center tabular-nums">
               {formatCurrencyAmount(anonymousTotal, currency)}
             </div>
           </div>
@@ -749,7 +817,7 @@ export default function CashCounterPage() {
               <div className="text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 💵 {t('cashCounter.bills')}
               </div>
-              <div className="text-lg font-bold dark:text-white">
+              <div className="text-lg font-bold dark:text-white tabular-nums">
                 {formatCurrencyAmount(grandBreakdown.bills, currency)}
               </div>
             </div>
@@ -757,7 +825,7 @@ export default function CashCounterPage() {
               <div className="text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 ⚪ {t('cashCounter.coins')}
               </div>
-              <div className="text-lg font-bold dark:text-white">
+              <div className="text-lg font-bold dark:text-white tabular-nums">
                 {formatCurrencyAmount(grandBreakdown.coins, currency)}
               </div>
             </div>
@@ -768,7 +836,7 @@ export default function CashCounterPage() {
               {t('cashCounter.grandTotal')}:
             </div>
             <div
-              className={`text-4xl font-black dark:text-white ${matchStatus === 'match'
+              className={`text-4xl font-black dark:text-white tabular-nums ${matchStatus === 'match'
                   ? 'text-green-600 dark:text-green-400'
                   : matchStatus === 'excess'
                     ? 'text-blue-600 dark:text-blue-400'
@@ -791,7 +859,7 @@ export default function CashCounterPage() {
                     : 'bg-red-100 dark:bg-red-900/20 text-red-800 dark:text-red-400'
                 }`}
             >
-              <div className="text-lg font-bold mb-2">
+              <div className="text-lg font-bold mb-2 tabular-nums">
                 Target: {formatCurrencyAmount(config.targetAmount, currency)}
               </div>
               <div className="border-t border-black/20 dark:border-white/20 my-2"></div>
@@ -802,7 +870,7 @@ export default function CashCounterPage() {
                     ? '↑ ' + t('cashCounter.excess')
                     : '↓ ' + t('cashCounter.shortage')}
               </div>
-              <div className="font-bold text-xl">
+              <div className="font-bold text-xl tabular-nums">
                 {formatCurrencyAmount(Math.abs(grandTotal - config.targetAmount), currency)}
               </div>
             </div>
@@ -828,7 +896,7 @@ export default function CashCounterPage() {
                       : 'bg-indigo-100 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/30'
                   }`}
               >
-                <span aria-live="polite">
+                <span>
                   {copyError
                     ? (t('cashCounter.copyError') || 'Failed to copy')
                     : copySuccess
@@ -883,7 +951,9 @@ export default function CashCounterPage() {
                 id="currency-change-modal-title"
                 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2"
               >
-                <span aria-hidden="true">⚠️</span>
+                <svg className="w-6 h-6 text-amber-600 dark:text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
                 <span>{t('cashCounter.confirmCurrencyChange')}</span>
               </h2>
               <p className="text-slate-700 dark:text-slate-300 mb-6">
@@ -929,7 +999,9 @@ export default function CashCounterPage() {
                 id="clear-all-modal-title"
                 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-4 flex items-center gap-2"
               >
-                <span aria-hidden="true">⚠️</span>
+                <svg className="w-6 h-6 text-amber-600 dark:text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
                 <span>{t('cashCounter.clearAll')}</span>
               </h2>
               <p className="text-slate-700 dark:text-slate-300 mb-6">
@@ -954,6 +1026,44 @@ export default function CashCounterPage() {
             </div>
           </div>
         </>
+      )}
+      {/* Undo Clear Toast */}
+      {clearedSnapshot && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-[calc(5rem+env(safe-area-inset-top))] inset-x-4 mx-auto max-w-md z-[300] bg-orange-600 text-white pl-4 pr-1 py-1.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2"
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4" />
+          </svg>
+          <span className="flex-1 min-w-0 break-words">
+            {t('cashCounter.allCleared', 'Counts cleared')}
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoClear}
+            className="min-h-[44px] px-3 inline-flex items-center justify-center rounded-lg font-bold underline underline-offset-2 hover:bg-orange-700/80 transition shrink-0"
+          >
+            {t('tracker.undo', 'Undo')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (undoTimeoutRef.current) {
+                clearTimeout(undoTimeoutRef.current)
+                undoTimeoutRef.current = undefined
+              }
+              setClearedSnapshot(null)
+            }}
+            aria-label={t('common.close', 'Dismiss')}
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg hover:bg-orange-700/80 transition shrink-0"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
       )}
     </div>
   )

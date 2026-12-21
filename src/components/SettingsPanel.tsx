@@ -63,6 +63,11 @@ export function SettingsPanel({ currency, targetAmount, onTargetAmountChange }: 
             ))}
           </div>
         </div>
+
+        {/* Data retention notice */}
+        <p className="mt-4 text-xs text-slate-600 dark:text-slate-400">
+          {t('common.autoClearNote', 'Counts and logs are stored locally in your browser and automatically cleared after 24 hours.')}
+        </p>
       </div>
     </div>
   )

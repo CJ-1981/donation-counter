@@ -153,7 +153,7 @@ export function DenominationRow({
 
   return (
     <div className="mb-4">
-      <div className="text-xs sm:text-sm font-black text-center mb-2">
+      <div className="text-xs sm:text-sm font-black text-center mb-2 tabular-nums">
         {emoji} {denomination.label}
       </div>
       <div className="grid grid-cols-[1fr_1fr] gap-2 mb-1">
@@ -181,10 +181,10 @@ export function DenominationRow({
         />
       </div>
       <div className="grid grid-cols-[1fr_1fr] gap-2 mt-1">
-        <div className="text-xs font-medium text-blue-600 dark:text-blue-400 text-center">
+        <div className="text-xs font-medium text-blue-600 dark:text-blue-400 text-center tabular-nums">
           {formatCurrencyAmount(namedCount * denomination.value, currency)}
         </div>
-        <div className="text-xs font-medium text-teal-600 dark:text-teal-400 text-center">
+        <div className="text-xs font-medium text-teal-600 dark:text-teal-400 text-center tabular-nums">
           {formatCurrencyAmount(anonymousCount * denomination.value, currency)}
         </div>
       </div>

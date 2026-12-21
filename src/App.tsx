@@ -197,30 +197,30 @@ function App() {
       <Tabs activeTab={activeTab} onTabChange={setActiveTab} />
       
       {/* Tab Content Containers */}
-      <div ref={cashScrollRef} id="panel-cash-counter" role="tabpanel" aria-labelledby="tab-cash-counter" className={`flex-1 overflow-y-auto w-full relative ${activeTab === 'cash-counter' ? 'block' : 'hidden'}`}>
+      <div ref={cashScrollRef} id="panel-cash-counter" role="tabpanel" aria-labelledby="tab-cash-counter" className={`order-1 md:order-2 flex-1 overflow-y-auto w-full relative pt-[env(safe-area-inset-top)] md:pt-0 ${activeTab === 'cash-counter' ? 'block' : 'hidden'}`}>
         <CashCounterPage />
       </div>
-      <div ref={donationScrollRef} id="panel-donation-tracker" role="tabpanel" aria-labelledby="tab-donation-tracker" className={`flex-1 overflow-y-auto w-full ${activeTab === 'donation-tracker' ? 'block' : 'hidden'}`}>
+      <div ref={donationScrollRef} id="panel-donation-tracker" role="tabpanel" aria-labelledby="tab-donation-tracker" className={`order-1 md:order-2 flex-1 overflow-y-auto w-full pt-[env(safe-area-inset-top)] md:pt-0 ${activeTab === 'donation-tracker' ? 'block' : 'hidden'}`}>
         <DonationTrackerPage />
       </div>
       
       {/* App Footer */}
-      <div className="flex items-center justify-center gap-3 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] bg-slate-100 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0">
+      <div className="order-2 md:order-last flex items-center gap-2 px-2 py-1 md:pt-2 md:pb-[calc(0.5rem+env(safe-area-inset-bottom))] bg-slate-100/85 dark:bg-slate-900/85 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shrink-0">
         <button
           type="button"
           onClick={scrollToTop}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 active:scale-90 transition-all"
+          className="flex-1 min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/70 hover:text-violet-600 dark:hover:text-violet-400 active:scale-[0.98] transition-all"
           aria-label="Scroll to top"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 15l7-7 7 7"/></svg>
         </button>
-        <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+        <span className="text-xs font-medium text-slate-600 dark:text-slate-400 shrink-0 px-2 tabular-nums">
           v{__APP_VERSION__} • {__BUILD_DATE__}
         </span>
         <button
           type="button"
           onClick={scrollToBottom}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 active:scale-90 transition-all"
+          className="flex-1 min-h-[44px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/70 hover:text-violet-600 dark:hover:text-violet-400 active:scale-[0.98] transition-all"
           aria-label="Scroll to bottom"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"/></svg>
