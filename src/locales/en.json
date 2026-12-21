@@ -71,6 +71,7 @@
     "copyFailedDesc": "Copy blocked by browser policy. Please use the download feature.",
     "autoCompleteOn": "Autocomplete ON",
     "autoCompleteOff": "Autocomplete OFF",
+    "enableAutoComplete": "Enable Autocomplete",
     "anonymous": "👤 Anonymous",
     "anonymousRaw": "Anonymous",
     "selectDonationType": "Select Donation Type",
