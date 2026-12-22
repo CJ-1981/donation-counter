@@ -1027,34 +1027,48 @@ export default function DonationTrackerPage() {
               </div>
 
               <div className="pt-1">
-                <label htmlFor="customTypeInput" className="block text-sm font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                  <span>{t('tracker.customInput')}</span>
+                <label htmlFor="customTypeInput" className="sr-only">
+                  {t('tracker.customInput')}
                 </label>
-                <input
-                  type="text"
-                  id="customTypeInput"
-                  tabIndex={10 + donationTypes.length}
-                  value={customType || getDisplayType(selectedType)}
-                  onChange={e => {
-                    setCustomType(e.target.value)
-                    setSelectedType(e.target.value.trim())
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      handleFormSubmit(undefined)
-                      document.getElementById('memberNameInput')?.focus()
-                    } else if (e.key === 'ArrowDown') {
-                      e.preventDefault()
-                      document.getElementById('memberNameInput')?.focus()
-                    } else if (e.key === 'ArrowUp') {
-                      e.preventDefault()
-                      document.getElementById('donationAmount')?.focus()
-                    }
-                  }}
-                  placeholder={t('tracker.customInputPlaceholder')}
-                  className="w-full text-lg p-3.5 border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:ring-4 focus:ring-violet-500/20 focus:border-violet-600 outline-none transition-all font-semibold placeholder:text-slate-400 bg-slate-50 dark:bg-slate-900/50 focus:bg-white dark:focus:bg-slate-800 dark:text-slate-100"
-                />
+                <div className="flex items-center gap-1 pr-1.5 border-2 border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900/50 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
+                  <input
+                    type="text"
+                    id="customTypeInput"
+                    tabIndex={10 + donationTypes.length}
+                    value={customType}
+                    onChange={e => {
+                      const val = e.target.value
+                      setCustomType(val)
+                      setSelectedType(val.trim() || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleFormSubmit(undefined)
+                        document.getElementById('memberNameInput')?.focus()
+                      } else if (e.key === 'ArrowDown') {
+                        e.preventDefault()
+                        document.getElementById('memberNameInput')?.focus()
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        document.getElementById('donationAmount')?.focus()
+                      }
+                    }}
+                    placeholder={t('tracker.customInputPlaceholder')}
+                    className="flex-1 min-w-0 text-lg p-3.5 pr-2 bg-transparent outline-none font-semibold placeholder:text-slate-400 dark:placeholder:text-slate-500 dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Clear ${t('tracker.customInputPlaceholder')}`}
+                    onClick={() => {
+                      setCustomType('')
+                      setSelectedType(prev => prev || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
+                    }}
+                    className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg"
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </div>
               </div>
             </div>
 
