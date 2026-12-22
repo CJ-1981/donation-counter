@@ -617,10 +617,21 @@ export default function DonationTrackerPage() {
     }
     setShowDropdown(false)
     const nameEl = document.getElementById('memberNameInput')
+    const scrollPanel = document.getElementById('panel-donation-tracker')
     if (nameEl) {
+      // Focus synchronously so iOS Safari opens the keyboard on the first tap
       nameEl.focus({ preventScroll: true })
-      nameEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
+    const scrollToForm = () => {
+      if (scrollPanel) {
+        scrollPanel.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        nameEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }
+    scrollToForm()
+    // Re-scroll after iOS virtual keyboard animation finishes resizing the viewport
+    window.setTimeout(scrollToForm, 320)
   }
 
   const cancelEdit = () => {
