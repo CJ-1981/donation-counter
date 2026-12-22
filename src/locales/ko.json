@@ -27,7 +27,7 @@
     "korean": "한국어 (Korean)"
   },
   "cashCounter": {
-    "title": "현금 계산기",
+    "title": "현금 계수",
     "anonymous": "무명",
     "named": "기명",
     "totalCounted": "합계",
@@ -115,8 +115,8 @@
     "ok": "확인",
     "recent": "최근",
     "quickSave": "바로 저장",
-    "tabCashCounter": "현금 계산기",
-    "tabDonationTracker": "헌금 계수기",
+    "tabCashCounter": "현금 계수",
+    "tabDonationTracker": "헌금 명단",
     "currency": "화폐",
     "newMemberSuffix": " (신규성도)",
     "copyNewMembers": "신규성도 복사 ({{count}}명)",
