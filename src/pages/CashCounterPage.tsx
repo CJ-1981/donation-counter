@@ -728,26 +728,27 @@ export default function CashCounterPage() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-4xl mx-auto px-4 py-6 scalable-content">
+      <main className="max-w-4xl mx-auto px-3 sm:px-4 py-3 sm:py-5 scalable-content">
         <form onSubmit={e => e.preventDefault()}>
         {/* Sticky Column Headers */}
-        <div className="sticky top-0 z-30 -mx-4 px-4 py-2 mb-3 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-md">
-          <div className="grid grid-cols-[1fr_1fr] gap-2">
-            <div className="px-2 py-1.5 bg-blue-50 dark:bg-blue-900/30 rounded-md border border-blue-200 dark:border-blue-800/50">
-              <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 text-center">
-                {t('cashCounter.named')}
+        <div className="sticky top-0 z-30 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 mb-2 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800/70">
+          <div className="grid grid-cols-[1fr_58px_1fr] sm:grid-cols-[1fr_76px_1fr] gap-1.5 sm:gap-2 items-center">
+            <div className="px-2 py-1 bg-blue-50 dark:bg-blue-900/30 rounded-md border border-blue-200 dark:border-blue-800/50 text-center">
+              <div className="text-xs font-semibold text-blue-700 dark:text-blue-300 tabular-nums truncate">
+                {t('cashCounter.named')} · {formatCurrencyAmount(namedTotal, currency)}
               </div>
             </div>
-            <div className="px-2 py-1.5 bg-teal-50 dark:bg-teal-900/30 rounded-md border border-teal-200 dark:border-teal-800/50">
-              <div className="text-xs font-semibold text-teal-700 dark:text-teal-300 text-center">
-                {t('cashCounter.anonymous')}
+            <div aria-hidden="true" />
+            <div className="px-2 py-1 bg-teal-50 dark:bg-teal-900/30 rounded-md border border-teal-200 dark:border-teal-800/50 text-center">
+              <div className="text-xs font-semibold text-teal-700 dark:text-teal-300 tabular-nums truncate">
+                {t('cashCounter.anonymous')} · {formatCurrencyAmount(anonymousTotal, currency)}
               </div>
             </div>
           </div>
         </div>
 
         {/* Bills Section */}
-        <div className="mb-6">
+        <div className="mb-3">
           {bills.map((denom, idx) => (
             <DenominationRow 
               key={denom.value} 
@@ -768,7 +769,7 @@ export default function CashCounterPage() {
         </div>
 
         {/* Coins Section */}
-        <div className="mb-6">
+        <div className="mb-4 pt-2 border-t-2 border-slate-200 dark:border-slate-800">
           {coins.map((denom, idx) => (
             <DenominationRow 
               key={denom.value} 
@@ -876,59 +877,70 @@ export default function CashCounterPage() {
             </div>
           )}
 
-          {/* Action Buttons */}
-          <div className="flex justify-between items-center gap-2 mt-6 pt-6 border-t border-slate-200 dark:border-slate-700 reduced-scale">
+        </div>
+
+        {/* Action Buttons (outside reduced-scale card so they follow full Font Size setting) */}
+        <div className="grid grid-cols-2 gap-3 mt-4">
+          <button
+            type="button"
+            onClick={handleClearAll}
+            className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 active:scale-[0.98] text-rose-700 dark:text-rose-300 font-bold text-base sm:text-lg transition-all flex items-center justify-center gap-2 touch-target"
+          >
+            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            <span className="text-center leading-tight">{t('cashCounter.clearAll')}</span>
+          </button>
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleClearAll}
-              className="min-w-[100px] min-h-[44px] px-6 py-2 rounded-lg flex items-center justify-center text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors font-medium text-nowrap"
+              onClick={handleShare}
+              className={`w-full min-h-[48px] px-4 py-3 rounded-xl font-bold text-base sm:text-lg transition-all active:scale-[0.98] flex items-center justify-center gap-2 shadow-md touch-target ${copyError
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                  : copySuccess
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-violet-600 hover:bg-violet-700 text-white shadow-violet-600/15'
+                }`}
             >
-              {t('cashCounter.clearAll')}
+              <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                {copySuccess ? (
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                ) : (
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                )}
+              </svg>
+              <span className="text-center leading-tight">
+                {copyError
+                  ? (t('cashCounter.copyError') || 'Failed to copy')
+                  : copySuccess
+                    ? t('cashCounter.copied')
+                    : t('cashCounter.share')}
+              </span>
             </button>
-            <div className="flex items-center gap-2">
+            {copyError && (
               <button
                 type="button"
-                onClick={handleShare}
-                className={`min-w-[100px] min-h-[44px] px-6 py-2 rounded-lg flex items-center justify-center transition-colors font-medium text-nowrap ${copyError
-                    ? 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'
-                    : copySuccess
-                      ? 'bg-green-100 dark:bg-green-900/20 text-green-600 dark:text-green-400'
-                      : 'bg-indigo-100 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/30'
-                  }`}
+                onClick={() => {
+                  if (copyTimeoutRef.current) {
+                    clearTimeout(copyTimeoutRef.current)
+                    copyTimeoutRef.current = undefined
+                  }
+                  setCopyError(false)
+                }}
+                aria-label={t('common.close')}
+                className="shrink-0 min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors"
               >
-                <span>
-                  {copyError
-                    ? (t('cashCounter.copyError') || 'Failed to copy')
-                    : copySuccess
-                      ? t('cashCounter.copied')
-                      : t('cashCounter.share')}
-                </span>
+                ×
               </button>
-              {copyError && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (copyTimeoutRef.current) {
-                      clearTimeout(copyTimeoutRef.current)
-                      copyTimeoutRef.current = undefined
-                    }
-                    setCopyError(false)
-                  }}
-                  aria-label={t('common.close')}
-                  className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                >
-                  ×
-                </button>
-              )}
-            </div>
+            )}
           </div>
-          <div role="status" aria-live="polite" className="sr-only">
-            {copyError
-              ? (t('cashCounter.copyError') || 'Failed to copy')
-              : copySuccess
-                ? t('cashCounter.copied')
-                : ''}
-          </div>
+        </div>
+        <div role="status" aria-live="polite" className="sr-only">
+          {copyError
+            ? (t('cashCounter.copyError') || 'Failed to copy')
+            : copySuccess
+              ? t('cashCounter.copied')
+              : ''}
         </div>
       </main>
 

@@ -131,6 +131,7 @@ export default function DonationTrackerPage() {
   const [nameInput, setNameInput] = useState('')
   const [amountInput, setAmountInput] = useState('')
   const [customType, setCustomType] = useState('')
+  const [showCustomType, setShowCustomType] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const supportedCurrencies = useMemo(() => getSupportedCurrencies(), [])
   const mainCurrencyCode = currencyConfig.code || 'EUR'
@@ -608,18 +609,26 @@ export default function DonationTrackerPage() {
     if (donationTypes.includes(log.type)) {
       setSelectedType(log.type)
       setCustomType('')
+      setShowCustomType(false)
     } else {
       setSelectedType(donationTypes[0] || DEFAULT_TYPES_KEYS[0])
       setCustomType(log.type)
+      setShowCustomType(true)
     }
     setShowDropdown(false)
-    document.getElementById('memberNameInput')?.focus()
+    const nameEl = document.getElementById('memberNameInput')
+    if (nameEl) {
+      nameEl.focus({ preventScroll: true })
+      nameEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
   const cancelEdit = () => {
     setEditingId(null)
     setNameInput('')
     setAmountInput('')
+    setCustomType('')
+    setShowCustomType(false)
     setSelectedCurrency(mainCurrencyCode)
     setShowDropdown(false)
   }
@@ -807,11 +816,29 @@ export default function DonationTrackerPage() {
 
   return (
     <>
-    <main className="flex-grow max-w-6xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 scalable-content">
+    <main className="flex-grow max-w-6xl w-full mx-auto p-3 sm:p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 scalable-content">
+      {/* MOBILE COMPACT SUMMARY STRIP */}
+      <div className="lg:hidden flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white shadow-sm">
+        <div className="min-w-0">
+          <div className="text-xs opacity-90 leading-none">{t('tracker.totalAmount')} ({mainCurrencyCode})</div>
+          <div className="text-xl font-black tabular-nums leading-tight mt-0.5 truncate">{formatAmount(totalAmount)}</div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0 text-xs font-bold">
+          {otherCurrencyCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-amber-500">
+              {t('tracker.excludedCurrencyCount', { count: otherCurrencyCount, defaultValue: '{{count}} other currency excluded' })}
+            </span>
+          )}
+          <span className="px-2.5 py-1 rounded-lg bg-white/15 tabular-nums">
+            {logs.length} {t('tracker.countUnit')}
+          </span>
+        </div>
+      </div>
+
       {/* LEFT COLUMN: ADD FORM */}
       <section className="lg:col-span-7 flex flex-col">
-        <div className="bg-white dark:bg-slate-800 p-6 md:p-8 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 space-y-6 flex-1">
-          <form onSubmit={handleFormSubmit} className="space-y-5">
+        <div className="bg-white dark:bg-slate-800 p-4 md:p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex-1">
+          <form onSubmit={handleFormSubmit} className="space-y-3 md:space-y-4">
             {/* NAME INPUT */}
             <div className="relative" ref={searchDropdownRef}>
               <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -972,14 +999,14 @@ export default function DonationTrackerPage() {
             </div>
 
             {/* DONATION TYPES */}
-            <div className="space-y-3">
-              <label className="block text-lg font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <div className="space-y-2">
+              <label className="block text-base sm:text-lg font-bold text-slate-700 dark:text-slate-300">
                 <span>{t('tracker.selectDonationType')}</span>
               </label>
               
-              <div className="grid grid-cols-2 2xl:grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
                 {donationTypes.map((type, idx) => {
-                  const isActive = selectedType === type
+                  const isActive = !showCustomType && selectedType === type
                   return (
                     <button
                       key={type}
@@ -989,16 +1016,19 @@ export default function DonationTrackerPage() {
                       onClick={() => {
                         setSelectedType(type)
                         setCustomType('')
+                        setShowCustomType(false)
                       }}
                       onKeyDown={(e) => {
                         if (e.key === ' ' || e.key === 'Spacebar') {
                           e.preventDefault()
                           setSelectedType(type)
                           setCustomType('')
+                          setShowCustomType(false)
                         } else if (e.key === 'Enter') {
                           e.preventDefault()
                           setSelectedType(type)
                           setCustomType('')
+                          setShowCustomType(false)
                           handleFormSubmit(undefined, type)
                           document.getElementById('memberNameInput')?.focus()
                         } else if (e.key === 'ArrowDown') {
@@ -1014,10 +1044,10 @@ export default function DonationTrackerPage() {
                         }
                       }}
                       aria-pressed={isActive}
-                      className={`p-3.5 font-bold text-base md:text-lg rounded-xl border-2 transition-all touch-target flex justify-center items-center focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
+                      className={`min-h-[44px] py-2 px-1.5 sm:p-3 font-bold text-xs sm:text-sm md:text-base rounded-xl border-2 transition-all flex justify-center items-center focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
                         isActive 
                         ? 'border-violet-600 bg-violet-50 dark:bg-violet-900/40 text-violet-900 dark:text-violet-100 ring-2 ring-violet-600/10' 
-                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800 bg-white dark:bg-slate-800'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 bg-white dark:bg-slate-800'
                       }`}
                     >
                       <span className="min-w-0 text-center leading-tight">{getDisplayType(type)}</span>
@@ -1026,50 +1056,62 @@ export default function DonationTrackerPage() {
                 })}
               </div>
 
-              <div className="pt-1">
-                <label htmlFor="customTypeInput" className="sr-only">
-                  {t('tracker.customInput')}
-                </label>
-                <div className="flex items-center gap-1 pr-1.5 border-2 border-slate-300 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-900/50 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
-                  <input
-                    type="text"
-                    id="customTypeInput"
-                    tabIndex={10 + donationTypes.length}
-                    value={customType}
-                    onChange={e => {
-                      const val = e.target.value
-                      setCustomType(val)
-                      setSelectedType(val.trim() || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        handleFormSubmit(undefined)
-                        document.getElementById('memberNameInput')?.focus()
-                      } else if (e.key === 'ArrowDown') {
-                        e.preventDefault()
-                        document.getElementById('memberNameInput')?.focus()
-                      } else if (e.key === 'ArrowUp') {
-                        e.preventDefault()
-                        document.getElementById('donationAmount')?.focus()
-                      }
-                    }}
-                    placeholder={t('tracker.customInputPlaceholder')}
-                    className="flex-1 min-w-0 text-lg p-3.5 pr-2 bg-transparent outline-none font-semibold placeholder:text-slate-400 dark:placeholder:text-slate-500 dark:text-slate-100"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Clear ${t('tracker.customInputPlaceholder')}`}
-                    onClick={() => {
-                      setCustomType('')
-                      setSelectedType(prev => prev || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
-                    }}
-                    className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg"
-                  >
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
-                  </button>
+              {showCustomType ? (
+                <div className="pt-0.5">
+                  <label htmlFor="customTypeInput" className="sr-only">
+                    {t('tracker.customInput')}
+                  </label>
+                  <div className="flex items-center gap-1 pr-1.5 border-2 border-violet-500/70 dark:border-violet-500 rounded-xl bg-slate-50 dark:bg-slate-900/50 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
+                    <input
+                      type="text"
+                      id="customTypeInput"
+                      autoFocus
+                      tabIndex={10 + donationTypes.length}
+                      value={customType}
+                      onChange={e => {
+                        const val = e.target.value
+                        setCustomType(val)
+                        setSelectedType(val.trim() || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleFormSubmit(undefined)
+                          document.getElementById('memberNameInput')?.focus()
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault()
+                          document.getElementById('memberNameInput')?.focus()
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault()
+                          document.getElementById('donationAmount')?.focus()
+                        }
+                      }}
+                      placeholder={t('tracker.customInputPlaceholder')}
+                      className="flex-1 min-w-0 text-base p-2.5 sm:p-3 pr-2 bg-transparent outline-none font-semibold placeholder:text-slate-400 dark:placeholder:text-slate-500 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Clear ${t('tracker.customInputPlaceholder')}`}
+                      onClick={() => {
+                        setCustomType('')
+                        setShowCustomType(false)
+                        setSelectedType(prev => prev || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
+                      }}
+                      className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowCustomType(true)}
+                  className="w-full min-h-[40px] py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-400 transition-colors"
+                >
+                  + {t('tracker.customInputPlaceholder')}
+                </button>
+              )}
             </div>
 
             <div className="flex gap-2 mt-4">
@@ -1098,8 +1140,8 @@ export default function DonationTrackerPage() {
       </section>
 
       {/* RIGHT COLUMN */}
-      <section className="lg:col-span-5 flex flex-col gap-6">
-        <div className="bg-emerald-600 text-white p-6 rounded-2xl shadow-lg relative overflow-hidden">
+      <section className="lg:col-span-5 flex flex-col gap-4 lg:gap-6">
+        <div className="hidden lg:block bg-emerald-600 text-white p-6 rounded-2xl shadow-lg relative overflow-hidden">
           <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-emerald-500/35 rounded-full blur-xl pointer-events-none"></div>
           <div className="absolute -left-10 -top-10 w-32 h-32 bg-emerald-400/25 rounded-full blur-lg pointer-events-none"></div>
 
@@ -1173,7 +1215,67 @@ export default function DonationTrackerPage() {
             </div>
           </div>
 
-          <div className="flex-grow overflow-x-auto w-full block">
+          {/* COMPACT MOBILE RECORDS LIST (no horizontal scrolling) */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-700/80">
+            {logs.length === 0 ? (
+              <div className="py-10 text-center text-slate-600 dark:text-slate-400 font-medium text-sm">
+                {t('tracker.noRecords')}
+              </div>
+            ) : (
+              [...logs].reverse().map(log => {
+                const entryCurrency = log.currency || mainCurrencyCode
+                const isOtherCurrency = entryCurrency !== mainCurrencyCode
+                return (
+                  <div
+                    key={log.id}
+                    className={`flex items-center justify-between gap-2 py-2.5 ${
+                      editingId === log.id ? 'bg-violet-50/70 dark:bg-violet-900/20 -mx-2 px-2 rounded-lg' : ''
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
+                        {log.name === '__anonymous__' ? t('tracker.anonymousRaw') : log.name}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                        <span className="truncate">{getDisplayType(log.type)}</span>
+                        {isOtherCurrency && (
+                          <span className="px-1.5 py-0.5 rounded-full font-bold bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 shrink-0">
+                            {entryCurrency}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <div className={`text-right font-bold text-sm tabular-nums pr-1 ${isOtherCurrency ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-slate-100'}`}>
+                        <div>{formatAmount(log.amount)}</div>
+                        <div className="text-xs font-normal text-slate-500 dark:text-slate-400">{entryCurrency}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => startEditRow(log)}
+                        className="text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/30 min-w-[40px] min-h-[44px] inline-flex items-center justify-center rounded-lg"
+                        title={t('tracker.editRecord', 'Edit record')}
+                        aria-label={t('tracker.editRecord', 'Edit record')}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteRow(log.id)}
+                        className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 min-w-[40px] min-h-[44px] inline-flex items-center justify-center rounded-lg"
+                        title={t('tracker.deleteRecord')}
+                        aria-label={t('tracker.deleteRecord')}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block flex-grow overflow-x-auto w-full">
             <table className="w-full text-left border-collapse table-auto">
               <thead>
                 <tr className="text-slate-600 dark:text-slate-400 font-bold text-sm border-b border-slate-100 dark:border-slate-700">

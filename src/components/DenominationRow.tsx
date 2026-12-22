@@ -9,28 +9,30 @@ interface DenominationControlsProps {
   color: 'teal' | 'blue'
   denomination: number
   label: string
+  currency: string
   tabIndex: number
   fieldIds: string[]
   onFocusField: (id: string) => void
 }
 
-function DenominationControls({ count, onChange, onInput, color, denomination, label, tabIndex, fieldIds, onFocusField }: DenominationControlsProps) {
+function DenominationControls({ count, onChange, onInput, color, denomination, label, currency, tabIndex, fieldIds, onFocusField }: DenominationControlsProps) {
   const colorClasses = {
     teal: {
-      minus: 'bg-red-500 hover:bg-red-600 disabled:bg-red-300',
-      plus: 'bg-green-500 hover:bg-green-600',
-      container: 'bg-teal-50 dark:bg-teal-900/20 border-teal-200 dark:border-teal-800/50',
-      input: 'border-gray-300 dark:border-slate-600 focus:ring-teal-500 dark:bg-slate-700 dark:text-white transition-all duration-75',
+      minus: 'bg-red-500/90 hover:bg-red-600 disabled:bg-red-300 dark:disabled:bg-red-900/40',
+      plus: 'bg-green-500/90 hover:bg-green-600',
+      container: 'bg-teal-50 dark:bg-teal-900/20 border-teal-200 dark:border-teal-800/50 focus-within:ring-2 focus-within:ring-teal-500/40',
+      subtotal: 'text-teal-600 dark:text-teal-400',
     },
     blue: {
-      minus: 'bg-red-500 hover:bg-red-600 disabled:bg-red-300',
-      plus: 'bg-green-500 hover:bg-green-600',
-      container: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800/50',
-      input: 'border-gray-300 dark:border-slate-600 focus:ring-blue-500 dark:bg-slate-700 dark:text-white transition-all duration-75',
+      minus: 'bg-red-500/90 hover:bg-red-600 disabled:bg-red-300 dark:disabled:bg-red-900/40',
+      plus: 'bg-green-500/90 hover:bg-green-600',
+      container: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800/50 focus-within:ring-2 focus-within:ring-blue-500/40',
+      subtotal: 'text-blue-600 dark:text-blue-400',
     },
   }
 
   const fieldId = `denomination-${denomination}-${color}`
+  const subtotal = count * denomination
 
   const navigateField = (direction: 'next' | 'prev') => {
     const currentIdx = fieldIds.indexOf(fieldId)
@@ -45,8 +47,21 @@ function DenominationControls({ count, onChange, onInput, color, denomination, l
   }
 
   return (
-    <div className="flex flex-col gap-1 items-center">
-      <div className={`p-1 rounded-md border ${colorClasses[color].container} w-full`}>
+    <div className="flex flex-col items-center gap-0.5 min-w-0">
+      <div className={`flex items-center justify-between gap-0.5 p-0.5 rounded-lg border ${colorClasses[color].container} w-full transition-shadow`}>
+        <button
+          type="button"
+          aria-label={`Decrease ${label}`}
+          className={`min-w-[34px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] shrink-0 rounded-md ${colorClasses[color].minus} text-white font-bold text-base disabled:opacity-30 flex items-center justify-center active:scale-95 transition`}
+          onClick={() => {
+            onChange(-1)
+            // Re-focus the input so Safari mobile keyboard stays open
+            onFocusField(fieldId)
+          }}
+          disabled={count === 0}
+        >
+          −
+        </button>
         <input
           type="text"
           inputMode="numeric"
@@ -54,7 +69,7 @@ function DenominationControls({ count, onChange, onInput, color, denomination, l
           id={fieldId}
           name={fieldId}
           tabIndex={tabIndex}
-          className={`text-center font-semibold w-full border rounded focus:outline-none focus:ring-2 py-1 px-2 ${colorClasses[color].input}`}
+          className="text-center font-bold text-sm sm:text-base flex-1 min-w-0 bg-transparent text-slate-900 dark:text-white outline-none py-1 tabular-nums"
           key={count} // Force re-render on external update
           defaultValue={count === 0 ? '' : count}
           placeholder="0"
@@ -84,25 +99,10 @@ function DenominationControls({ count, onChange, onInput, color, denomination, l
             }
           }}
         />
-      </div>
-      <div className="flex gap-2 items-center w-full justify-center">
-        <button
-          type="button"
-          aria-label={`Decrease ${label}`}
-          className={`min-w-[44px] min-h-[44px] rounded ${colorClasses[color].minus} text-white font-bold text-xs disabled:opacity-30 flex items-center justify-center`}
-          onClick={() => {
-            onChange(-1)
-            // Re-focus the input so Safari mobile keyboard stays open
-            onFocusField(fieldId)
-          }}
-          disabled={count === 0}
-        >
-          −
-        </button>
         <button
           type="button"
           aria-label={`Increase ${label}`}
-          className={`min-w-[44px] min-h-[44px] rounded ${colorClasses[color].plus} text-white font-bold text-xs flex items-center justify-center`}
+          className={`min-w-[34px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] shrink-0 rounded-md ${colorClasses[color].plus} text-white font-bold text-base flex items-center justify-center active:scale-95 transition`}
           onClick={() => {
             onChange(1)
             // Re-focus the input so Safari mobile keyboard stays open
@@ -112,6 +112,11 @@ function DenominationControls({ count, onChange, onInput, color, denomination, l
           +
         </button>
       </div>
+      {subtotal > 0 && (
+        <div className={`text-xs font-semibold text-center tabular-nums leading-tight ${colorClasses[color].subtotal}`}>
+          {formatCurrencyAmount(subtotal, currency)}
+        </div>
+      )}
     </div>
   )
 }
@@ -152,42 +157,35 @@ export function DenominationRow({
   const emoji = getCurrencyEmoji(currency, denomination.type)
 
   return (
-    <div className="mb-4">
-      <div className="text-xs sm:text-sm font-black text-center mb-2 tabular-nums">
-        {emoji} {denomination.label}
+    <div className="grid grid-cols-[1fr_58px_1fr] sm:grid-cols-[1fr_76px_1fr] gap-1.5 sm:gap-2 items-start py-1.5 border-b border-slate-200/70 dark:border-slate-800/80 last:border-b-0">
+      <DenominationControls
+        count={namedCount}
+        onChange={onNamedChange}
+        onInput={onNamedInput}
+        color="blue"
+        denomination={denomination.value}
+        label={denomination.label}
+        currency={currency}
+        tabIndex={namedTabIndex}
+        fieldIds={allFieldIds}
+        onFocusField={onFocusField}
+      />
+      <div className="min-h-[42px] sm:min-h-[46px] flex flex-col items-center justify-center text-xs sm:text-sm font-black tabular-nums leading-tight text-center">
+        <span aria-hidden="true" className="text-sm leading-none">{emoji}</span>
+        <span>{denomination.label}</span>
       </div>
-      <div className="grid grid-cols-[1fr_1fr] gap-2 mb-1">
-        <DenominationControls
-          count={namedCount}
-          onChange={onNamedChange}
-          onInput={onNamedInput}
-          color="blue"
-          denomination={denomination.value}
-          label={denomination.label}
-          tabIndex={namedTabIndex}
-          fieldIds={allFieldIds}
-          onFocusField={onFocusField}
-        />
-        <DenominationControls
-          count={anonymousCount}
-          onChange={onAnonymousChange}
-          onInput={onAnonymousInput}
-          color="teal"
-          denomination={denomination.value}
-          label={denomination.label}
-          tabIndex={anonymousTabIndex}
-          fieldIds={allFieldIds}
-          onFocusField={onFocusField}
-        />
-      </div>
-      <div className="grid grid-cols-[1fr_1fr] gap-2 mt-1">
-        <div className="text-xs font-medium text-blue-600 dark:text-blue-400 text-center tabular-nums">
-          {formatCurrencyAmount(namedCount * denomination.value, currency)}
-        </div>
-        <div className="text-xs font-medium text-teal-600 dark:text-teal-400 text-center tabular-nums">
-          {formatCurrencyAmount(anonymousCount * denomination.value, currency)}
-        </div>
-      </div>
+      <DenominationControls
+        count={anonymousCount}
+        onChange={onAnonymousChange}
+        onInput={onAnonymousInput}
+        color="teal"
+        denomination={denomination.value}
+        label={denomination.label}
+        currency={currency}
+        tabIndex={anonymousTabIndex}
+        fieldIds={allFieldIds}
+        onFocusField={onFocusField}
+      />
     </div>
   )
 }
