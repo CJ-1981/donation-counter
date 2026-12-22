@@ -1257,22 +1257,28 @@ export default function DonationTrackerPage() {
       {/* FULL-WIDTH LOGS TABLE */}
       <section className="lg:col-span-12">
         {/* LOGS TABLE */}
-        <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col" style={{minHeight: '400px'}}>
-          <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-700 pb-3 mb-4">
-            <h3 className="text-lg font-black text-slate-800 dark:text-slate-200">{t('tracker.todayRecords')}</h3>
-            <div className="flex items-center gap-2">
+        <div className="bg-white dark:bg-slate-800 p-4 sm:p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex flex-col md:min-h-[400px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-700 pb-3 mb-4">
+            <h3 className="text-lg font-black text-slate-800 dark:text-slate-200 whitespace-nowrap break-keep">
+              {t('tracker.todayRecords')}
+            </h3>
+            <div className="flex items-center gap-2 ml-auto shrink-0">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={undoStack.length === 0}
                 aria-label={t('tracker.undo', 'Undo')}
-                className="text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed font-bold px-3 min-h-[44px] rounded-lg text-sm transition inline-flex items-center gap-1"
+                className="text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed font-bold px-3 min-h-[44px] rounded-lg text-sm transition inline-flex items-center gap-1 whitespace-nowrap break-keep shrink-0"
               >
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4"/></svg>
                 <span>{t('tracker.undo', 'Undo')}</span>
               </button>
               {logs.length > 0 && (
-                <button onClick={clearAllEntries} className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 font-bold px-3 min-h-[44px] rounded-lg text-sm transition">
+                <button
+                  type="button"
+                  onClick={clearAllEntries}
+                  className="text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 font-bold px-3 min-h-[44px] rounded-lg text-sm transition whitespace-nowrap break-keep shrink-0"
+                >
                   {t('tracker.deleteAllShort')}
                 </button>
               )}
@@ -1440,7 +1446,7 @@ export default function DonationTrackerPage() {
                 </span>
               </button>
             )}
-            <p className="text-xs text-center text-slate-600 dark:text-slate-400 pt-1">
+            <p className="text-xs text-center text-slate-600 dark:text-slate-400 pt-1 break-keep">
               {t('common.autoClearNote', 'Counts and logs are stored locally in your browser and automatically cleared after 24 hours.')}
             </p>
           </div>
