@@ -993,8 +993,8 @@ export default function DonationTrackerPage() {
                   ))}
                 </select>
               </div>
-              {/* Quick Save — visible when amount has a value, for mobile numpad users without Return key */}
-              {parseFloat(amountInput) > 0 && (
+              {/* Quick Save — visible when amount has a value (and not editing), for mobile numpad users without Return key */}
+              {!editingId && parseFloat(amountInput) > 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1130,7 +1130,7 @@ export default function DonationTrackerPage() {
                 <button
                   type="button"
                   onClick={cancelEdit}
-                  className="px-5 py-4 min-h-[44px] rounded-xl border-2 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 font-bold text-base transition-all shrink-0"
+                  className="px-5 py-4 min-h-[44px] rounded-xl border-2 border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 active:scale-[0.98] font-bold text-base transition-all shrink-0"
                 >
                   {t('tracker.cancel')}
                 </button>
