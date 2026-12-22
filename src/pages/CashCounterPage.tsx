@@ -54,6 +54,7 @@ import {
   getDenominationsWithData,
   formatCurrencyAmount,
 } from '../utils/denominationUtils'
+import { getLocalDateString, isCacheExpired } from '../utils/cacheExpiry'
 
 
 
@@ -63,14 +64,6 @@ import { DenominationRow } from '../components/DenominationRow'
 import { SettingsPanel } from '../components/SettingsPanel'
 
 // ==================== UTILITY FUNCTIONS ====================
-
-const getLocalDateString = (): string => {
-  const date = new Date()
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
 
 const createEmptyState = (currency: string): CashCounterState => ({
   anonymous: createEmptyDenominationState(currency),
@@ -101,18 +94,29 @@ export default function CashCounterPage() {
 
   const [state, setState] = useState<CashCounterState>(() => {
     const storageKey = 'cashcounter_standalone'
-    let initialCurrency = config.currency
+    const initialCurrency = config.currency
 
     try {
       const stored = localStorage.getItem(storageKey)
       if (stored) {
         const data: StoredCashData = JSON.parse(stored)
-        const today = getLocalDateString()
 
-        // Remove stale data from previous day or older than 24 hours
-        const is24HoursExpired = typeof data.timestamp === 'number' && (Date.now() - data.timestamp > 24 * 60 * 60 * 1000)
-        if (data.lastDate !== today || is24HoursExpired) {
+        // Remove stale data from previous day, older than 24 hours, or missing valid timestamp
+        if (isCacheExpired(data.timestamp, data.lastDate)) {
           localStorage.removeItem(storageKey)
+          // Reset targetAmount while preserving user's chosen currency
+          try {
+            const cfgRaw = localStorage.getItem('cashcounter_config')
+            if (cfgRaw) {
+              const cfg = JSON.parse(cfgRaw)
+              if (cfg && cfg.targetAmount) {
+                cfg.targetAmount = 0
+                localStorage.setItem('cashcounter_config', JSON.stringify(cfg))
+              }
+            }
+          } catch {
+            // ignore
+          }
           return createEmptyState(initialCurrency)
         }
 
@@ -220,6 +224,49 @@ export default function CashCounterPage() {
   useEffect(() => {
     configRef.current = config
   }, [config])
+
+  // Re-check 24h / new-day expiry when app resumes from background or periodically
+  useEffect(() => {
+    const clearIfExpired = () => {
+      try {
+        const stored = localStorage.getItem('cashcounter_standalone')
+        if (!stored) return
+        const data: StoredCashData = JSON.parse(stored)
+        if (!isCacheExpired(data.timestamp, data.lastDate)) return
+
+        if (saveTimeoutRef.current) {
+          clearTimeout(saveTimeoutRef.current)
+          saveTimeoutRef.current = undefined
+        }
+        localStorage.removeItem('cashcounter_standalone')
+        const empty = createEmptyState(configRef.current.currency)
+        previousStateRef.current = empty
+        setState(empty)
+        if (configRef.current.targetAmount !== 0) {
+          const updated = { ...configRef.current, targetAmount: 0 }
+          localStorage.setItem('cashcounter_config', JSON.stringify(updated))
+          window.dispatchEvent(new Event('cashcounter_config_changed'))
+          setConfig(updated)
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') clearIfExpired()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('focus', clearIfExpired)
+    const interval = window.setInterval(clearIfExpired, 60 * 1000)
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('focus', clearIfExpired)
+      window.clearInterval(interval)
+    }
+  }, [])
 
   // @MX:ANCHOR: Config state management with localStorage persistence
   // @MX:REASON: Called from 8+ locations - critical config management across component lifecycle
