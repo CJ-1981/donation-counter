@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import CryptoJS from 'crypto-js'
 import { useTranslation } from 'react-i18next'
 import { CURRENCY_DENOMINATIONS, getSupportedCurrencies } from '../config/currencyDenominations'
+import { getLocalDateString, isCacheExpired } from '../utils/cacheExpiry'
 
 interface LogEntry {
   id: string
@@ -98,13 +99,13 @@ export default function DonationTrackerPage() {
   const [logs, setLogs] = useState<LogEntry[]>(() => {
     try {
       const storedTime = localStorage.getItem('church_donation_logs_timestamp')
-      if (storedTime) {
-        const timestamp = parseInt(storedTime, 10)
-        if (!isNaN(timestamp) && Date.now() - timestamp > 24 * 60 * 60 * 1000) {
-          localStorage.removeItem('church_donation_logs')
-          localStorage.removeItem('church_donation_logs_timestamp')
-          return []
-        }
+      const storedDate = localStorage.getItem('church_donation_logs_date')
+      const parsedTime = storedTime ? parseInt(storedTime, 10) : NaN
+      if (isCacheExpired(parsedTime, storedDate ?? undefined)) {
+        localStorage.removeItem('church_donation_logs')
+        localStorage.removeItem('church_donation_logs_timestamp')
+        localStorage.removeItem('church_donation_logs_date')
+        return []
       }
       const stored = localStorage.getItem('church_donation_logs')
       if (stored) {
@@ -117,16 +118,68 @@ export default function DonationTrackerPage() {
 
   const isInitialLogsRender = useRef(true)
   useEffect(() => {
-    localStorage.setItem('church_donation_logs', JSON.stringify(logs))
     if (isInitialLogsRender.current) {
       isInitialLogsRender.current = false
-      if (!localStorage.getItem('church_donation_logs_timestamp')) {
-        localStorage.setItem('church_donation_logs_timestamp', Date.now().toString())
+      // Only persist on mount if we actually have logs and no timestamp yet
+      if (logs.length > 0) {
+        localStorage.setItem('church_donation_logs', JSON.stringify(logs))
+        if (!localStorage.getItem('church_donation_logs_timestamp')) {
+          localStorage.setItem('church_donation_logs_timestamp', Date.now().toString())
+        }
+        if (!localStorage.getItem('church_donation_logs_date')) {
+          localStorage.setItem('church_donation_logs_date', getLocalDateString())
+        }
       }
+      return
+    }
+    if (logs.length === 0) {
+      localStorage.removeItem('church_donation_logs')
+      localStorage.removeItem('church_donation_logs_timestamp')
+      localStorage.removeItem('church_donation_logs_date')
     } else {
+      localStorage.setItem('church_donation_logs', JSON.stringify(logs))
       localStorage.setItem('church_donation_logs_timestamp', Date.now().toString())
+      localStorage.setItem('church_donation_logs_date', getLocalDateString())
     }
   }, [logs])
+
+  // Re-check 24h / new-day expiry when app resumes from background or periodically
+  // Note: church_member_key (autocomplete credential) is intentionally never cleared here.
+  useEffect(() => {
+    const clearIfExpired = () => {
+      try {
+        const storedLogs = localStorage.getItem('church_donation_logs')
+        if (!storedLogs) return
+        const storedTime = localStorage.getItem('church_donation_logs_timestamp')
+        const storedDate = localStorage.getItem('church_donation_logs_date')
+        const parsedTime = storedTime ? parseInt(storedTime, 10) : NaN
+        if (!isCacheExpired(parsedTime, storedDate ?? undefined)) return
+
+        localStorage.removeItem('church_donation_logs')
+        localStorage.removeItem('church_donation_logs_timestamp')
+        localStorage.removeItem('church_donation_logs_date')
+        setLogs([])
+        setUndoStack([])
+        setEditingId(null)
+      } catch {
+        // ignore
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') clearIfExpired()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('focus', clearIfExpired)
+    const interval = window.setInterval(clearIfExpired, 60 * 1000)
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('focus', clearIfExpired)
+      window.clearInterval(interval)
+    }
+  }, [])
 
   const [nameInput, setNameInput] = useState('')
   const [amountInput, setAmountInput] = useState('')
