@@ -412,8 +412,13 @@ export default function DonationTrackerPage() {
     const handleUndoShortcut = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         if (showKeyModal || modalState.isOpen) return
-        const activeTag = document.activeElement?.tagName
-        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return
+        const activeEl = document.activeElement
+        if (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement) {
+          // Preserve native text undo while the user has typed something in the field
+          if (activeEl.value.length > 0) return
+        } else if (activeEl instanceof HTMLSelectElement) {
+          return
+        }
         if (undoStackRef.current.length === 0) return
         e.preventDefault()
         handleUndo()
