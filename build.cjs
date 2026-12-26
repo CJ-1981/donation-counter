@@ -1,11 +1,23 @@
 #!/usr/bin/env node
-const CryptoJS = require('crypto-js');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
 const PLACEHOLDER = '__ENCRYPTED_MEMBERS_PLACEHOLDER__';
 const SOURCE_FILE = path.join(__dirname, 'dist', 'index.html');
 const DIST_DIR = path.join(__dirname, 'dist');
+const PBKDF2_ITERATIONS = 210000;
+
+function encryptMembers(jsonString, memberKey) {
+    const salt = crypto.randomBytes(16);
+    const iv = crypto.randomBytes(12);
+    const key = crypto.pbkdf2Sync(memberKey, salt, PBKDF2_ITERATIONS, 32, 'sha256');
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const ciphertext = Buffer.concat([cipher.update(jsonString, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    const payload = Buffer.concat([ciphertext, tag]);
+    return `v1:${PBKDF2_ITERATIONS}:${salt.toString('base64')}:${iv.toString('base64')}:${payload.toString('base64')}`;
+}
 
 function main() {
     const membersJson = process.env.MEMBERS;
@@ -30,7 +42,7 @@ function main() {
     console.log('[build] Found ' + members.length + ' member(s) to encrypt.');
 
     const jsonString = JSON.stringify(members);
-    const encrypted = CryptoJS.AES.encrypt(jsonString, memberKey).toString();
+    const encrypted = encryptMembers(jsonString, memberKey);
 
     if (!encrypted) {
         console.error('ERROR: Encryption failed.');
@@ -46,7 +58,7 @@ function main() {
         process.exit(1);
     }
 
-    html = html.replace(PLACEHOLDER, encrypted);
+    html = html.replace(PLACEHOLDER, () => encrypted);
 
     if (!fs.existsSync(DIST_DIR)) {
         fs.mkdirSync(DIST_DIR, { recursive: true });

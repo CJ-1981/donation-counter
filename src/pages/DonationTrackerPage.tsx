@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import CryptoJS from 'crypto-js'
 import { useTranslation } from 'react-i18next'
 import { CURRENCY_DENOMINATIONS, getSupportedCurrencies } from '../config/currencyDenominations'
 import { getLocalDateString, isCacheExpired } from '../utils/cacheExpiry'
@@ -228,34 +227,71 @@ export default function DonationTrackerPage() {
 
   const PLACEHOLDER = '__ENCRYPTED_MEMBERS_PLACEHOLDER__'
 
+  const decryptMembersPayload = async (encrypted: string, passphrase: string): Promise<string[] | null> => {
+    const parts = encrypted.split(':')
+    if (parts.length !== 5 || parts[0] !== 'v1') return null
+    const iterations = Number(parts[1])
+    if (!Number.isInteger(iterations) || iterations < 10000) return null
+
+    const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), c => c.charCodeAt(0))
+    const salt = fromBase64(parts[2])
+    const iv = fromBase64(parts[3])
+    const data = fromBase64(parts[4])
+
+    const enc = new TextEncoder()
+    const keyMaterial = await window.crypto.subtle.importKey(
+      'raw',
+      enc.encode(passphrase),
+      'PBKDF2',
+      false,
+      ['deriveKey']
+    )
+    const key = await window.crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    )
+    const decrypted = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      data
+    )
+    const parsed = JSON.parse(new TextDecoder().decode(decrypted))
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(item => typeof item === 'string')) {
+      return parsed
+    }
+    return null
+  }
+
   // Auto-unlock from cached key (PWA / returning user)
   useEffect(() => {
-    try {
-      const cachedKey = localStorage.getItem('church_member_key')
-      // SECURITY NOTE: Cached key from previous session. See security note below on storage.
-      if (cachedKey) {
-        // @ts-expect-error window extension
-        const encrypted = window.ENCRYPTED_MEMBERS
-        if (!encrypted || encrypted === PLACEHOLDER) return
-        const decrypted = CryptoJS.AES.decrypt(encrypted, cachedKey).toString(CryptoJS.enc.Utf8)
-        if (decrypted) {
-          const parsed = JSON.parse(decrypted)
-          if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(item => typeof item === 'string')) {
-            setMembers(parsed)
-            setIsUnlocked(true)
-          } else {
-            // Decrypted data is invalid — clear the bad key
-            localStorage.removeItem('church_member_key')
-          }
+    const cachedKey = localStorage.getItem('church_member_key')
+    // SECURITY NOTE: Cached key from previous session. Kept in localStorage for local device convenience.
+    if (!cachedKey) return
+    // @ts-expect-error window extension
+    const encrypted = window.ENCRYPTED_MEMBERS
+    if (!encrypted || encrypted === PLACEHOLDER) return
+
+    let cancelled = false
+    decryptMembersPayload(encrypted, cachedKey)
+      .then(parsed => {
+        if (cancelled) return
+        if (parsed) {
+          setMembers(parsed)
+          setIsUnlocked(true)
         } else {
-          // Decryption returned empty — key is wrong, clear it
           localStorage.removeItem('church_member_key')
         }
-      }
-    } catch {
-      // Cached key invalid, clear it
-      localStorage.removeItem('church_member_key')
-    }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          localStorage.removeItem('church_member_key')
+        }
+      })
+
+    return () => { cancelled = true }
   }, [])
   const [showDropdown, setShowDropdown] = useState(false)
   const [focusedSearchIndex, setFocusedSearchIndex] = useState(-1)
@@ -416,26 +452,21 @@ export default function DonationTrackerPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const handleUnlock = () => {
+  const handleUnlock = async () => {
     try {
       // @ts-expect-error window extension
       // Read the global variable injected by build.cjs into index.html
       const encrypted = window.ENCRYPTED_MEMBERS
       if (!encrypted || encrypted === PLACEHOLDER) return
-      const decrypted = CryptoJS.AES.decrypt(encrypted, keyInput).toString(CryptoJS.enc.Utf8)
-      if (decrypted) {
-        const parsed = JSON.parse(decrypted)
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(item => typeof item === 'string')) {
-          setMembers(parsed)
-          setIsUnlocked(true)
-          setShowKeyModal(false)
-          // SECURITY NOTE: Key is cached in localStorage for PWA convenience (auto-unlock on relaunch).
-          // Trade-off: localStorage is accessible to any JS on the same origin.
-          // For higher security, use sessionStorage instead (clears on tab close).
-          localStorage.setItem('church_member_key', keyInput)
-          setKeyInput('')
-          return
-        }
+      const parsed = await decryptMembersPayload(encrypted, keyInput)
+      if (parsed) {
+        setMembers(parsed)
+        setIsUnlocked(true)
+        setShowKeyModal(false)
+        // SECURITY NOTE: Key is cached in localStorage for local device PWA convenience (auto-unlock on relaunch).
+        localStorage.setItem('church_member_key', keyInput)
+        setKeyInput('')
+        return
       }
     } catch {
       // Invalid key
