@@ -595,6 +595,19 @@ export default function DonationTrackerPage() {
       }
       setShowDropdown(false)
       document.getElementById('donationAmount')?.focus()
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && showDropdown && searchResults.length > 0) {
+      const digitMatch = /^Digit([0-9])$/.exec(e.code)
+      if (digitMatch) {
+        const digit = Number(digitMatch[1])
+        const targetIndex = digit === 0 ? 9 : digit - 1
+        if (targetIndex < searchResults.length) {
+          e.preventDefault()
+          skipDropdownOpenRef.current = true
+          setNameInput(searchResults[targetIndex].name)
+          setShowDropdown(false)
+          document.getElementById('donationAmount')?.focus()
+        }
+      }
     } else if (e.key === 'Tab') {
       if (!nameInput.trim()) {
         e.preventDefault()
@@ -1020,11 +1033,23 @@ export default function DonationTrackerPage() {
                       }`}
                     >
                       <span>{result.matches}</span>
-                      {result.type === 'history' && (
-                        <span className="text-xs text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-700/50 px-2 py-1 rounded-full">
-                          {t('tracker.recent')}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {result.type === 'history' && (
+                          <span className="text-xs text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-700/50 px-2 py-1 rounded-full">
+                            {t('tracker.recent')}
+                          </span>
+                        )}
+                        {idx < 10 && (
+                          <kbd
+                            className="hidden sm:inline-flex items-center justify-center min-w-[1.75rem] px-1.5 py-0.5 text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded"
+                            title={`Option/Alt + ${idx === 9 ? 0 : idx + 1}`}
+                          >
+                            {typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
+                              ? `⌥${idx === 9 ? 0 : idx + 1}`
+                              : `Alt+${idx === 9 ? 0 : idx + 1}`}
+                          </kbd>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
