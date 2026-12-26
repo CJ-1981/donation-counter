@@ -95,6 +95,8 @@ function processMembers(existingJson, namesInput) {
         }
     }
 
+    existing.sort((a, b) => a.localeCompare(b, 'ko'));
+
     return {
         updatedMembers: existing,
         updatedJson: JSON.stringify(existing),
