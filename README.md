@@ -4,6 +4,16 @@ Church donation tracking web app with two main features: **Cash Counter** and **
 
 **Live**: https://cj-1981.github.io/donation-counter/
 
+## Screenshots
+
+| Cash Counter | Donation Tracker |
+| :---: | :---: |
+| ![Cash Counter](docs/screenshots/cash-counter.png) | ![Donation Tracker](docs/screenshots/donation-tracker.png) |
+
+| Dark Mode |
+| :---: |
+| ![Dark Mode](docs/screenshots/dark-mode.png) |
+
 ## Features
 
 ### Cash Counter
