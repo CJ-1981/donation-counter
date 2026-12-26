@@ -1264,7 +1264,10 @@ export default function DonationTrackerPage() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault()
-                          handleFormSubmit(undefined)
+                          const parsedAmount = parseFloat(amountInput)
+                          if (nameInput.trim() && !isNaN(parsedAmount) && parsedAmount > 0) {
+                            handleFormSubmit(undefined)
+                          }
                           document.getElementById('memberNameInput')?.focus()
                         } else if (e.key === 'ArrowDown') {
                           e.preventDefault()
