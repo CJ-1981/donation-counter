@@ -407,6 +407,41 @@ export default function DonationTrackerPage() {
     }
   }, [])
 
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  const altPrefix = isMac ? '⌥' : 'Alt+'
+  const DONATION_TYPE_SHORTCUT_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'] as const
+  const DONATION_TYPE_SHORTCUT_LABELS = ['Q', 'W', 'E', 'R', 'T', 'Y'] as const
+
+  // Keyboard shortcuts for donation types (Alt/Opt + Q/W/E/R/T/Y) and custom type input (Alt/Opt + U)
+  useEffect(() => {
+    const handleTypeShortcut = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const panel = document.getElementById('panel-donation-tracker')
+      if (!panel || panel.classList.contains('hidden')) return
+      if (showKeyModal || modalState.isOpen || document.querySelector('[role="dialog"]')) return
+
+      const typeIdx = (DONATION_TYPE_SHORTCUT_KEYS as readonly string[]).indexOf(e.code)
+      if (typeIdx !== -1 && typeIdx < donationTypes.length) {
+        e.preventDefault()
+        setSelectedType(donationTypes[typeIdx])
+        setCustomType('')
+        setShowCustomType(false)
+        return
+      }
+
+      if (e.code === 'KeyU') {
+        e.preventDefault()
+        setShowCustomType(true)
+        requestAnimationFrame(() => {
+          document.getElementById('customTypeInput')?.focus()
+        })
+      }
+    }
+
+    window.addEventListener('keydown', handleTypeShortcut)
+    return () => window.removeEventListener('keydown', handleTypeShortcut)
+  }, [donationTypes, showKeyModal, modalState.isOpen])
+
   // Keyboard Undo shortcut (Cmd+Z / Ctrl+Z without Shift)
   useEffect(() => {
     const handleUndoShortcut = (e: KeyboardEvent) => {
@@ -881,6 +916,24 @@ export default function DonationTrackerPage() {
     })
   }
 
+  const copyToClipboardRef = useRef(copyToClipboard)
+  copyToClipboardRef.current = copyToClipboard
+
+  // Keyboard shortcut for Copy to Clipboard (Alt/Opt + X) when Donation Tracker tab is active
+  useEffect(() => {
+    const handleCopyShortcut = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (e.code !== 'KeyX') return
+      const panel = document.getElementById('panel-donation-tracker')
+      if (!panel || panel.classList.contains('hidden')) return
+      if (showKeyModal || modalState.isOpen || document.querySelector('[role="dialog"]')) return
+      e.preventDefault()
+      copyToClipboardRef.current()
+    }
+    window.addEventListener('keydown', handleCopyShortcut)
+    return () => window.removeEventListener('keydown', handleCopyShortcut)
+  }, [showKeyModal, modalState.isOpen])
+
   const newMemberSuffixes = Array.from(new Set([
     t('tracker.newMemberSuffix', ' (New Member)'),
     ' (신규성도)',
@@ -1044,9 +1097,7 @@ export default function DonationTrackerPage() {
                             className="hidden sm:inline-flex items-center justify-center min-w-[1.75rem] px-1.5 py-0.5 text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded"
                             title={`Option/Alt + ${idx === 9 ? 0 : idx + 1}`}
                           >
-                            {typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
-                              ? `⌥${idx === 9 ? 0 : idx + 1}`
-                              : `Alt+${idx === 9 ? 0 : idx + 1}`}
+                            {`${altPrefix}${idx === 9 ? 0 : idx + 1}`}
                           </kbd>
                         )}
                       </div>
@@ -1169,13 +1220,25 @@ export default function DonationTrackerPage() {
                         }
                       }}
                       aria-pressed={isActive}
-                      className={`min-h-[44px] py-2 px-1.5 sm:p-3 font-bold text-xs sm:text-sm md:text-base rounded-xl border-2 transition-all flex justify-center items-center focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
+                      className={`min-h-[44px] py-2 px-1.5 sm:p-3 font-bold text-xs sm:text-sm md:text-base rounded-xl border-2 transition-all flex flex-col justify-center items-center gap-0.5 focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
                         isActive 
                         ? 'border-violet-600 bg-violet-50 dark:bg-violet-900/40 text-violet-900 dark:text-violet-100 ring-2 ring-violet-600/10' 
                         : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 bg-white dark:bg-slate-800'
                       }`}
                     >
                       <span className="min-w-0 text-center leading-tight">{getDisplayType(type)}</span>
+                      {idx < DONATION_TYPE_SHORTCUT_LABELS.length && (
+                        <kbd
+                          className={`hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded border leading-none ${
+                            isActive
+                              ? 'text-violet-700 dark:text-violet-200 bg-violet-100 dark:bg-violet-800/60 border-violet-300 dark:border-violet-600'
+                              : 'text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700'
+                          }`}
+                          title={`Option/Alt + ${DONATION_TYPE_SHORTCUT_LABELS[idx]}`}
+                        >
+                          {`${altPrefix}${DONATION_TYPE_SHORTCUT_LABELS[idx]}`}
+                        </kbd>
+                      )}
                     </button>
                   )
                 })}
@@ -1232,9 +1295,15 @@ export default function DonationTrackerPage() {
                 <button
                   type="button"
                   onClick={() => setShowCustomType(true)}
-                  className="w-full min-h-[40px] py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-400 transition-colors"
+                  className="w-full min-h-[40px] py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-400 transition-colors flex items-center justify-center gap-2"
                 >
-                  + {t('tracker.customInputPlaceholder')}
+                  <span>+ {t('tracker.customInputPlaceholder')}</span>
+                  <kbd
+                    className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded leading-none"
+                    title="Option/Alt + U"
+                  >
+                    {`${altPrefix}U`}
+                  </kbd>
                 </button>
               )}
             </div>
@@ -1258,6 +1327,12 @@ export default function DonationTrackerPage() {
                   )}
                 </svg>
                 <span>{editingId ? t('tracker.saveChanges', 'Save Changes') : t('tracker.submit')}</span>
+                <kbd
+                  className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-mono font-semibold text-white/95 bg-white/20 border border-white/25 rounded leading-none"
+                  title="Enter"
+                >
+                  ↵ Enter
+                </kbd>
               </button>
             </div>
           </form>
@@ -1484,6 +1559,12 @@ export default function DonationTrackerPage() {
                 <span className="text-center leading-tight">{t('tracker.copyClipboard')}<br/>
                   <span className="text-xs font-normal opacity-80">{t('tracker.forExcelPaste')}</span>
                 </span>
+                <kbd
+                  className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-violet-700 dark:text-violet-200 bg-violet-100 dark:bg-violet-800/60 border border-violet-300 dark:border-violet-600 rounded leading-none"
+                  title="Option/Alt + X"
+                >
+                  {`${altPrefix}X`}
+                </kbd>
               </button>
               <button
                 type="button"

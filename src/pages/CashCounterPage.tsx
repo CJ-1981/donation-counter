@@ -670,6 +670,24 @@ export default function CashCounterPage() {
     copyWithFallback()
   }, [state, config, t, i18n.language])
 
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  const altPrefix = isMac ? '⌥' : 'Alt+'
+
+  // Keyboard shortcut for Share/Export (Alt/Opt + X) when Cash Counter tab is active
+  useEffect(() => {
+    const handleExportShortcut = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (e.code !== 'KeyX') return
+      const panel = document.getElementById('panel-cash-counter')
+      if (!panel || panel.classList.contains('hidden')) return
+      if (document.querySelector('[role="dialog"]')) return
+      e.preventDefault()
+      handleShare()
+    }
+    window.addEventListener('keydown', handleExportShortcut)
+    return () => window.removeEventListener('keydown', handleExportShortcut)
+  }, [handleShare])
+
   // Calculations
   const { anonymousTotal, namedTotal, grandTotal, grandBreakdown } = useMemo(() => {
     const aTotal = calculateDenominationTotal(state.anonymous, config.currency)
@@ -963,6 +981,12 @@ export default function CashCounterPage() {
                     ? t('cashCounter.copied')
                     : t('cashCounter.share')}
               </span>
+              <kbd
+                className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-white/95 bg-white/20 border border-white/25 rounded leading-none"
+                title="Option/Alt + X"
+              >
+                {`${altPrefix}X`}
+              </kbd>
             </button>
             {copyError && (
               <button
