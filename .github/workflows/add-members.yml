@@ -1,5 +1,8 @@
 name: Add New Members to Secret
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +13,7 @@ on:
 
 jobs:
   add-members:
+    if: github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,21 +28,26 @@ jobs:
         id: process
         env:
           EXISTING_MEMBERS: ${{ secrets.MEMBERS }}
-          NEW_NAMES: ${{ inputs.names }}
+          OUTPUT_FILE: ${{ runner.temp }}/updated_members.json
         run: node add_members.cjs
 
       - name: Update MEMBERS secret
+        if: steps.process.outputs.added_count != '0'
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
-          UPDATED_JSON: ${{ steps.process.outputs.updated_json }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "ERROR: PAT_TOKEN secret is not set. Please create a Personal Access Token with repository secrets write access and store it as PAT_TOKEN in secrets."
             exit 1
           fi
-          echo "$UPDATED_JSON" | gh secret set MEMBERS --repo "${{ github.repository }}"
+          gh secret set MEMBERS --repo "${{ github.repository }}" < "$RUNNER_TEMP/updated_members.json"
+
+      - name: Cleanup temp file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/updated_members.json"
 
       - name: Trigger Build & Deploy workflow
+        if: steps.process.outputs.added_count != '0'
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |

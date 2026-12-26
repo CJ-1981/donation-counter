@@ -103,20 +103,40 @@ function processMembers(existingJson, namesInput) {
     };
 }
 
+function readNamesInput() {
+    if (typeof process.env.NEW_NAMES === 'string') {
+        return process.env.NEW_NAMES;
+    }
+    const eventPath = process.env.GITHUB_EVENT_PATH;
+    if (eventPath && fs.existsSync(eventPath)) {
+        try {
+            const payload = JSON.parse(fs.readFileSync(eventPath, 'utf8'));
+            return typeof payload?.inputs?.names === 'string' ? payload.inputs.names : '';
+        } catch (e) {
+            console.warn('Warning: failed to read GITHUB_EVENT_PATH.');
+        }
+    }
+    return '';
+}
+
 if (require.main === module) {
     const existingJson = process.env.EXISTING_MEMBERS || '[]';
-    const namesInput = process.env.NEW_NAMES || '';
+    const namesInput = readNamesInput();
 
     const result = processMembers(existingJson, namesInput);
 
-    console.log(`[add-members] Added ${result.addedCount} new member(s): ${result.addedNames.join(', ')}`);
+    console.log(`[add-members] Added ${result.addedCount} new member(s)`);
     console.log(`[add-members] Total member count is now ${result.updatedMembers.length}`);
+
+    const outputFile = process.env.OUTPUT_FILE;
+    if (outputFile) {
+        fs.writeFileSync(outputFile, result.updatedJson, { encoding: 'utf8', mode: 0o600 });
+    }
 
     const githubOutput = process.env.GITHUB_OUTPUT;
     if (githubOutput) {
-        fs.appendFileSync(githubOutput, `updated_json=${result.updatedJson}\n`);
         fs.appendFileSync(githubOutput, `added_count=${result.addedCount}\n`);
-    } else {
+    } else if (!outputFile) {
         console.log('Updated JSON:', result.updatedJson);
     }
 }
