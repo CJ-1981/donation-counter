@@ -33,10 +33,16 @@ async function getMsalInstance(): Promise<PublicClientApplication> {
       },
     })
     await instance.initialize()
-    // Handle any pending redirect response so MSAL properly completes/closes popup or redirect flows
-    const redirectResult = await instance.handleRedirectPromise()
-    if (redirectResult?.account) {
-      instance.setActiveAccount(redirectResult.account)
+    try {
+      const redirectResult = await instance.handleRedirectPromise()
+      if (redirectResult?.account) {
+        instance.setActiveAccount(redirectResult.account)
+      }
+    } catch {
+      // Clear any stale OAuth hash that triggers no_token_request_cache_error
+      if (window.location.hash.includes('code=') || window.location.hash.includes('error=')) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      }
     }
     return instance
   })()
