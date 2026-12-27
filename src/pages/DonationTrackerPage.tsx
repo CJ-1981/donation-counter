@@ -38,7 +38,7 @@ export default function DonationTrackerPage() {
   // Setup state
   const [members, setMembers] = useState<string[]>([])
   
-  const donationTypes = useMemo(() => {
+  const [donationTypes, setDonationTypes] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem('church_donation_types')
       if (stored) {
@@ -47,6 +47,33 @@ export default function DonationTrackerPage() {
       }
     } catch { /* ignore */ }
     return DEFAULT_TYPES_KEYS
+  })
+
+  // Sync state immediately when a JSON backup is imported
+  useEffect(() => {
+    const handleBackupImported = (e: Event) => {
+      const snapshot = (e as CustomEvent<{
+        donationTracker?: {
+          logs?: LogEntry[]
+          donationTypes?: string[] | null
+          nameHistory?: string[]
+        }
+      }>).detail
+      if (!snapshot?.donationTracker) return
+
+      setLogs(snapshot.donationTracker.logs ?? [])
+      setDonationTypes(
+        snapshot.donationTracker.donationTypes && snapshot.donationTracker.donationTypes.length > 0
+          ? snapshot.donationTracker.donationTypes
+          : DEFAULT_TYPES_KEYS
+      )
+      setNameHistory(snapshot.donationTracker.nameHistory ?? [])
+      setUndoStack([])
+      undoStackRef.current = []
+      setEditingId(null)
+    }
+    window.addEventListener('backup_imported', handleBackupImported)
+    return () => window.removeEventListener('backup_imported', handleBackupImported)
   }, [])
   
   const getDisplayType = (typeKey: string) => {
@@ -436,6 +463,18 @@ export default function DonationTrackerPage() {
         requestAnimationFrame(() => {
           document.getElementById('customTypeInput')?.focus()
         })
+        return
+      }
+
+      if (e.code === 'KeyN') {
+        e.preventDefault()
+        document.getElementById('memberNameInput')?.focus()
+        return
+      }
+
+      if (e.code === 'KeyP') {
+        e.preventDefault()
+        document.getElementById('donationAmount')?.focus()
       }
     }
 
@@ -1073,8 +1112,14 @@ export default function DonationTrackerPage() {
             {/* NAME INPUT */}
             <div className="relative" ref={searchDropdownRef}>
               <div className="flex flex-wrap items-center gap-2 mb-1">
-                <label htmlFor="memberNameInput" className="block text-lg font-bold text-slate-700 dark:text-slate-300">
+                <label htmlFor="memberNameInput" className="flex items-center gap-1.5 text-lg font-bold text-slate-700 dark:text-slate-300">
                   <span>{t('tracker.name')}</span>
+                  <kbd
+                    className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded leading-none"
+                    title="Option/Alt + N"
+                  >
+                    {`${altPrefix}N`}
+                  </kbd>
                 </label>
                 {isUnlocked ? (
                   <span
@@ -1174,8 +1219,14 @@ export default function DonationTrackerPage() {
 
             {/* AMOUNT INPUT */}
             <div>
-              <label htmlFor="donationAmount" className="block text-lg font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="donationAmount" className="flex items-center gap-1.5 text-lg font-bold text-slate-700 dark:text-slate-300 mb-1">
                 <span>{t('tracker.amount')}</span>
+                <kbd
+                  className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded leading-none"
+                  title="Option/Alt + P"
+                >
+                  {`${altPrefix}P`}
+                </kbd>
               </label>
               <div className="flex items-center gap-1 pr-1.5 border-2 border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
                 <input 

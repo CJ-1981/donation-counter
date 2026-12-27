@@ -595,6 +595,35 @@ export default function CashCounterPage() {
     return () => window.removeEventListener('keydown', handleExportShortcut)
   }, [handleShare])
 
+  // Sync state immediately when a JSON backup is imported
+  useEffect(() => {
+    const handleBackupImported = (e: Event) => {
+      const snapshot = (e as CustomEvent<{
+        cashCounter?: {
+          config?: { currency: string; targetAmount: number }
+          data?: { anonymous: Record<number, number>; namedCounts: Record<number, number>; currency: string } | null
+        }
+      }>).detail
+      if (!snapshot?.cashCounter) return
+
+      const nextConfig = snapshot.cashCounter.config
+      if (nextConfig) {
+        setConfig(nextConfig)
+      }
+      const nextCurrency = snapshot.cashCounter.data?.currency || nextConfig?.currency || configRef.current.currency
+      const nextState = snapshot.cashCounter.data
+        ? {
+            anonymous: snapshot.cashCounter.data.anonymous,
+            namedCounts: snapshot.cashCounter.data.namedCounts,
+          }
+        : createEmptyState(nextCurrency)
+      previousStateRef.current = nextState
+      setState(nextState)
+    }
+    window.addEventListener('backup_imported', handleBackupImported)
+    return () => window.removeEventListener('backup_imported', handleBackupImported)
+  }, [])
+
   // Calculations
   const { anonymousTotal, namedTotal, grandTotal, grandBreakdown } = useMemo(() => {
     const aTotal = calculateDenominationTotal(state.anonymous, config.currency)

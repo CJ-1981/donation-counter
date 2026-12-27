@@ -164,9 +164,15 @@ function App() {
 
       if (e.code === 'KeyC') {
         e.preventDefault()
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur()
+        }
         setActiveTab('cash-counter')
       } else if (e.code === 'KeyD') {
         e.preventDefault()
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur()
+        }
         setActiveTab('donation-tracker')
       }
     }

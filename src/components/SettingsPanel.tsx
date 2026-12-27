@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { getCurrencySymbol } from '../config/currencyDenominations'
 import { useFontSize } from '../contexts/FontSizeContext'
+import { BackupSyncSection } from './BackupSyncSection'
 
 export interface SettingsPanelProps {
   currency: string
@@ -63,6 +64,9 @@ export function SettingsPanel({ currency, targetAmount, onTargetAmountChange }: 
             ))}
           </div>
         </div>
+
+        {/* Backup / Cloud Drive Export & Import */}
+        <BackupSyncSection />
 
         {/* Data retention notice */}
         <p className="mt-4 text-xs text-slate-600 dark:text-slate-400">

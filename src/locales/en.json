@@ -134,5 +134,26 @@
     "copyBothDesc": "(Copies contents from both pages to clipboard)",
     "copyBothSuccess": "Both Copied",
     "copyBothSuccessDesc": "Cash Counter and Donation Tracker contents have both been copied to clipboard."
+  },
+  "backup": {
+    "title": "Backup Export / Import (JSON)",
+    "subtitle": "Save to or load from Google Drive, OneDrive, iCloud, or any local folder.",
+    "download": "Download (.json)",
+    "share": "Share (Drive/Apps)",
+    "import": "Import (.json)",
+    "exportSuccess": "Backup downloaded: {{filename}}",
+    "shareSuccess": "Backup shared: {{filename}}",
+    "shareUnsupported": "File sharing is not supported in this browser. Use Download instead.",
+    "exportFailed": "Failed to create backup file.",
+    "invalidFile": "Invalid backup JSON file.",
+    "importSuccess": "Backup data restored.",
+    "confirmTitle": "Confirm Backup Import",
+    "summaryExportedAt": "Exported at",
+    "summaryCurrency": "Currency",
+    "summaryCashTotal": "Cash Counter total",
+    "summaryLogCount": "Donation records",
+    "logCountValue": "{{count}}",
+    "confirmWarning": "This will replace your current local Cash Counter and Donation Tracker data with the backup contents.",
+    "confirmReplace": "Replace Data"
   }
 }
