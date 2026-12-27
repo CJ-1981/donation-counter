@@ -10,6 +10,21 @@ import {
   type BackupSnapshotSummary,
 } from '../utils/backupSnapshot'
 import { formatCurrencyAmount } from '../utils/denominationUtils'
+import {
+  isGoogleDriveConfigured,
+  uploadToGoogleDrive,
+  listGoogleDriveBackups,
+  downloadFromGoogleDrive,
+  type CloudBackupFile,
+} from '../utils/googleDriveSync'
+import {
+  isOneDriveConfigured,
+  uploadToOneDrive,
+  listOneDriveBackups,
+  downloadFromOneDrive,
+} from '../utils/oneDriveSync'
+
+type CloudProvider = 'google' | 'onedrive'
 
 export function BackupSyncSection() {
   const { t, i18n } = useTranslation()
@@ -22,6 +37,82 @@ export function BackupSyncSection() {
     type: 'success' | 'error'
     text: string
   } | null>(null)
+  const [cloudBusy, setCloudBusy] = useState<string | null>(null)
+  const [cloudPicker, setCloudPicker] = useState<{
+    provider: CloudProvider
+    files: CloudBackupFile[]
+  } | null>(null)
+
+  const googleConfigured = isGoogleDriveConfigured()
+  const oneDriveConfigured = isOneDriveConfigured()
+
+  const providerLabel = (provider: CloudProvider) =>
+    provider === 'google' ? 'Google Drive' : 'OneDrive'
+
+  const handleCloudUpload = async (provider: CloudProvider) => {
+    const busyKey = `${provider}-upload`
+    setCloudBusy(busyKey)
+    try {
+      const { filename, content } = buildBackupFile()
+      if (provider === 'google') {
+        await uploadToGoogleDrive(filename, content)
+      } else {
+        await uploadToOneDrive(filename, content)
+      }
+      showStatus('success', t('backup.cloudUploadSuccess', { provider: providerLabel(provider), filename }))
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('backup.cloudFailed')
+      showStatus('error', `${providerLabel(provider)}: ${msg}`)
+    } finally {
+      setCloudBusy(null)
+    }
+  }
+
+  const handleCloudOpenPicker = async (provider: CloudProvider) => {
+    const busyKey = `${provider}-list`
+    setCloudBusy(busyKey)
+    try {
+      const files = provider === 'google'
+        ? await listGoogleDriveBackups()
+        : await listOneDriveBackups()
+      if (files.length === 0) {
+        showStatus('error', t('backup.cloudEmpty', { provider: providerLabel(provider) }))
+        return
+      }
+      setCloudPicker({ provider, files })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('backup.cloudFailed')
+      showStatus('error', `${providerLabel(provider)}: ${msg}`)
+    } finally {
+      setCloudBusy(null)
+    }
+  }
+
+  const handleCloudSelectFile = async (provider: CloudProvider, file: CloudBackupFile) => {
+    const busyKey = `${provider}-download`
+    setCloudBusy(busyKey)
+    try {
+      const text = provider === 'google'
+        ? await downloadFromGoogleDrive(file.id)
+        : await downloadFromOneDrive(file.id)
+      const parsed = JSON.parse(text)
+      const snapshot = validateBackupSnapshot(parsed)
+      if (!snapshot) {
+        showStatus('error', t('backup.invalidFile'))
+        return
+      }
+      setCloudPicker(null)
+      setPendingSnapshot({
+        snapshot,
+        summary: summarizeBackupSnapshot(snapshot),
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('backup.invalidFile')
+      showStatus('error', `${providerLabel(provider)}: ${msg}`)
+    } finally {
+      setCloudBusy(null)
+    }
+  }
 
   const showStatus = (type: 'success' | 'error', text: string) => {
     setStatusMessage({ type, text })
@@ -173,6 +264,114 @@ export function BackupSyncSection() {
         className="hidden"
         onChange={handleFileChange}
       />
+
+      {/* Direct Cloud Drive Sync (Phase 2) */}
+      <div className="pt-2 space-y-2">
+        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+          {t('backup.cloudTitle')}
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {/* Google Drive */}
+          <div className="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 px-1.5 shrink-0">
+              Google Drive
+            </span>
+            <button
+              type="button"
+              disabled={!googleConfigured || cloudBusy !== null}
+              onClick={() => handleCloudUpload('google')}
+              className="flex-1 min-h-[36px] px-2 py-1 rounded text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white transition-colors"
+            >
+              {cloudBusy === 'google-upload' ? '...' : t('backup.cloudUpload')}
+            </button>
+            <button
+              type="button"
+              disabled={!googleConfigured || cloudBusy !== null}
+              onClick={() => handleCloudOpenPicker('google')}
+              className="flex-1 min-h-[36px] px-2 py-1 rounded text-xs font-semibold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 dark:text-slate-100 transition-colors"
+            >
+              {cloudBusy === 'google-list' ? '...' : t('backup.cloudRestore')}
+            </button>
+          </div>
+
+          {/* OneDrive */}
+          <div className="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200 px-1.5 shrink-0">
+              OneDrive
+            </span>
+            <button
+              type="button"
+              disabled={!oneDriveConfigured || cloudBusy !== null}
+              onClick={() => handleCloudUpload('onedrive')}
+              className="flex-1 min-h-[36px] px-2 py-1 rounded text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white transition-colors"
+            >
+              {cloudBusy === 'onedrive-upload' ? '...' : t('backup.cloudUpload')}
+            </button>
+            <button
+              type="button"
+              disabled={!oneDriveConfigured || cloudBusy !== null}
+              onClick={() => handleCloudOpenPicker('onedrive')}
+              className="flex-1 min-h-[36px] px-2 py-1 rounded text-xs font-semibold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 dark:text-slate-100 transition-colors"
+            >
+              {cloudBusy === 'onedrive-list' ? '...' : t('backup.cloudRestore')}
+            </button>
+          </div>
+        </div>
+
+        {(!googleConfigured || !oneDriveConfigured) && (
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            {t('backup.cloudSetupHint')}
+          </p>
+        )}
+      </div>
+
+      {cloudPicker && (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cloud-picker-title"
+        >
+          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-3">
+            <h4 id="cloud-picker-title" className="text-lg font-extrabold text-slate-900 dark:text-slate-100">
+              {t('backup.cloudPickerTitle', { provider: providerLabel(cloudPicker.provider) })}
+            </h4>
+
+            <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl">
+              {cloudPicker.files.map(file => (
+                <li key={file.id}>
+                  <button
+                    type="button"
+                    disabled={cloudBusy !== null}
+                    onClick={() => handleCloudSelectFile(cloudPicker.provider, file)}
+                    className="w-full text-left px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 transition-colors flex flex-col gap-0.5"
+                  >
+                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+                      {file.name}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {file.modifiedTime
+                        ? new Date(file.modifiedTime).toLocaleString(i18n.language === 'ko' ? 'ko-KR' : undefined)
+                        : ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCloudPicker(null)}
+                className="min-h-[40px] px-4 py-2 rounded-lg text-sm font-semibold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100"
+              >
+                {t('tracker.cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {statusMessage && (
         <p

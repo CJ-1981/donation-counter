@@ -154,6 +154,14 @@
     "summaryLogCount": "헌금 명단 건수",
     "logCountValue": "{{count}}건",
     "confirmWarning": "현재 브라우저에 저장된 현금 계수 및 헌금 명단 데이터가 이 백업 내용으로 덮어씌워집니다.",
-    "confirmReplace": "덮어쓰기"
+    "confirmReplace": "덮어쓰기",
+    "cloudTitle": "클라우드 드라이브 직접 연동",
+    "cloudUpload": "저장",
+    "cloudRestore": "불러오기",
+    "cloudUploadSuccess": "{{provider}}에 저장됨: {{filename}}",
+    "cloudEmpty": "{{provider}}에 저장된 백업 파일이 없습니다.",
+    "cloudFailed": "클라우드 동기화에 실패했습니다.",
+    "cloudPickerTitle": "{{provider}} 백업 선택",
+    "cloudSetupHint": "직접 연동을 사용하려면 VITE_GOOGLE_CLIENT_ID 또는 VITE_ONEDRIVE_CLIENT_ID 환경변수를 설정하세요."
   }
 }
