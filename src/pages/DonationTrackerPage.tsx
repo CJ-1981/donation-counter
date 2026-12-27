@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CURRENCY_DENOMINATIONS, getSupportedCurrencies } from '../config/currencyDenominations'
 import { getLocalDateString, isCacheExpired } from '../utils/cacheExpiry'
+import { buildCashCounterMarkdown, loadCashCounterExportData } from '../utils/cashCounterExport'
 
 interface LogEntry {
   id: string
@@ -897,8 +898,7 @@ export default function DonationTrackerPage() {
     }
   }
 
-  const copyToClipboard = () => {
-    if (logs.length === 0) return
+  const buildTrackerTSV = () => {
     const headers = [t('tracker.name'), t('tracker.currency', 'Currency'), t('tracker.amount'), t('tracker.type')].join("\t")
     const rows = logs.map(log => {
       const displayName = log.name === '__anonymous__' ? t('tracker.anonymousRaw') : log.name
@@ -909,12 +909,77 @@ export default function DonationTrackerPage() {
         escapeSpreadsheetCell(getDisplayType(log.type))
       ].join("\t")
     })
-    const tsvContent = [headers, ...rows].join("\n")
+    return [headers, ...rows].join("\n")
+  }
+
+  const copyToClipboard = () => {
+    if (logs.length === 0) return
+    const tsvContent = buildTrackerTSV()
 
     writeTextToClipboard(tsvContent, () => {
       showModal(t('tracker.copySuccess'), t('tracker.copySuccessDesc'))
     })
   }
+
+  const [cashCounterHasValues, setCashCounterHasValues] = useState<boolean>(() => {
+    return Boolean(loadCashCounterExportData()?.hasValues)
+  })
+
+  useEffect(() => {
+    const refreshCashCounterState = () => {
+      setCashCounterHasValues(Boolean(loadCashCounterExportData()?.hasValues))
+    }
+    window.addEventListener('cashcounter_data_changed', refreshCashCounterState)
+    window.addEventListener('cashcounter_config_changed', refreshCashCounterState)
+    window.addEventListener('storage', refreshCashCounterState)
+    return () => {
+      window.removeEventListener('cashcounter_data_changed', refreshCashCounterState)
+      window.removeEventListener('cashcounter_config_changed', refreshCashCounterState)
+      window.removeEventListener('storage', refreshCashCounterState)
+    }
+  }, [])
+
+  const copyBothToClipboard = () => {
+    const cashData = loadCashCounterExportData()
+    if (!cashData || !cashData.hasValues) return
+
+    const cashMarkdown = buildCashCounterMarkdown({
+      anonymous: cashData.anonymous,
+      namedCounts: cashData.namedCounts,
+      config: cashData.config,
+      t,
+      language: i18n.language,
+    })
+
+    const sections = [cashMarkdown]
+    if (logs.length > 0) {
+      sections.push(`## 📋 ${t('tracker.todayRecords')}\n\n${buildTrackerTSV()}`)
+    }
+    const combined = sections.join('\n\n---\n\n')
+
+    writeTextToClipboard(combined, () => {
+      showModal(t('tracker.copyBothSuccess'), t('tracker.copyBothSuccessDesc'))
+    })
+  }
+
+  const copyBothToClipboardRef = useRef(copyBothToClipboard)
+  copyBothToClipboardRef.current = copyBothToClipboard
+
+  // Keyboard shortcut for Copy Both (Alt/Opt + A) when Donation Tracker tab is active
+  useEffect(() => {
+    const handleCopyBothShortcut = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (e.code !== 'KeyA') return
+      const panel = document.getElementById('panel-donation-tracker')
+      if (!panel || panel.classList.contains('hidden')) return
+      if (showKeyModal || modalState.isOpen || document.querySelector('[role="dialog"]')) return
+      if (!loadCashCounterExportData()?.hasValues) return
+      e.preventDefault()
+      copyBothToClipboardRef.current()
+    }
+    window.addEventListener('keydown', handleCopyBothShortcut)
+    return () => window.removeEventListener('keydown', handleCopyBothShortcut)
+  }, [showKeyModal, modalState.isOpen])
 
   const copyToClipboardRef = useRef(copyToClipboard)
   copyToClipboardRef.current = copyToClipboard
@@ -1579,6 +1644,24 @@ export default function DonationTrackerPage() {
                 <span>{t('tracker.downloadExcel')}</span>
               </button>
             </div>
+            {cashCounterHasValues && (
+              <button
+                type="button"
+                onClick={copyBothToClipboard}
+                className="w-full bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-800 dark:text-indigo-200 font-bold text-base py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2.5 touch-target active:scale-[0.98]"
+              >
+                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span className="text-center leading-tight">{t('tracker.copyBoth')}<br/>
+                  <span className="text-xs font-normal opacity-80">{t('tracker.copyBothDesc')}</span>
+                </span>
+                <kbd
+                  className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-indigo-700 dark:text-indigo-200 bg-indigo-100 dark:bg-indigo-800/60 border border-indigo-300 dark:border-indigo-600 rounded leading-none"
+                  title="Option/Alt + A"
+                >
+                  {`${altPrefix}A`}
+                </kbd>
+              </button>
+            )}
             {newMemberNames.length > 0 && (
               <button
                 type="button"

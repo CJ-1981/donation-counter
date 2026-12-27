@@ -129,6 +129,10 @@
     "undonePrefix": "실행 취소됨",
     "restoredCount": "{{count}}개 기록 복원됨",
     "recordDeleted": "기록이 삭제되었습니다.",
-    "allRecordsDeleted": "모든 기록이 삭제되었습니다."
+    "allRecordsDeleted": "모든 기록이 삭제되었습니다.",
+    "copyBoth": "현금 계수 + 헌금 명단 함께 복사",
+    "copyBothDesc": "(두 페이지 내용을 모두 클립보드에 복사)",
+    "copyBothSuccess": "전체 복사 완료",
+    "copyBothSuccessDesc": "현금 계수와 헌금 명단 내용이 모두 클립보드에 복사되었습니다."
   }
 }

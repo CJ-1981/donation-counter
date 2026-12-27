@@ -129,6 +129,10 @@
     "undonePrefix": "Undone",
     "restoredCount": "Restored {{count}} records",
     "recordDeleted": "Record deleted",
-    "allRecordsDeleted": "All records cleared"
+    "allRecordsDeleted": "All records cleared",
+    "copyBoth": "Copy Both (Cash Counter + Donation Tracker)",
+    "copyBothDesc": "(Copies contents from both pages to clipboard)",
+    "copyBothSuccess": "Both Copied",
+    "copyBothSuccessDesc": "Cash Counter and Donation Tracker contents have both been copied to clipboard."
   }
 }

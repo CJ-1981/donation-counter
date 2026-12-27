@@ -51,10 +51,10 @@ import {
   calculateDenominationTotal,
   calculateDenominationBreakdown,
   filterDenominationsByType,
-  getDenominationsWithData,
   formatCurrencyAmount,
 } from '../utils/denominationUtils'
 import { getLocalDateString, isCacheExpired } from '../utils/cacheExpiry'
+import { buildCashCounterMarkdown } from '../utils/cashCounterExport'
 
 
 
@@ -318,6 +318,7 @@ export default function CashCounterPage() {
           timestamp: Date.now(),
         }
         localStorage.setItem(storageKey, JSON.stringify(data))
+        window.dispatchEvent(new Event('cashcounter_data_changed'))
       } catch (err) {
         console.error('Error saving cash counter data:', err)
       }
@@ -359,6 +360,7 @@ export default function CashCounterPage() {
             timestamp: Date.now(),
           }
           localStorage.setItem(storageKey, JSON.stringify(data))
+          window.dispatchEvent(new Event('cashcounter_data_changed'))
         } catch (err) {
           console.error('Error flushing cash counter data on unmount:', err)
         }
@@ -416,6 +418,7 @@ export default function CashCounterPage() {
     setClearedSnapshot({ state, targetAmount: config.targetAmount })
     setState(createEmptyState(config.currency))
     localStorage.removeItem('cashcounter_standalone')
+    window.dispatchEvent(new Event('cashcounter_data_changed'))
     saveConfig({ ...config, targetAmount: 0 })
     setShowClearConfirm(false)
     if (undoTimeoutRef.current) clearTimeout(undoTimeoutRef.current)
@@ -512,109 +515,13 @@ export default function CashCounterPage() {
   // @MX:ANCHOR: Public API for exporting cash counter data as markdown
   // @MX:REASON: User-facing functionality for sharing counts via clipboard
   const handleShare = useCallback(() => {
-    const currency = config.currency
-    const today = getLocalDateString()
-
-    const lines: string[] = []
-    lines.push(`## 🧮 ${t('cashCounter.title')} — ${today}`)
-    lines.push('')
-
-    const namedTotalLocal = calculateDenominationTotal(state.namedCounts, config.currency)
-    const namedBreakdownLocal = calculateDenominationBreakdown(state.namedCounts, config.currency)
-    const namedHasData = namedTotalLocal > 0
-
-    const anonymousTotalLocal = calculateDenominationTotal(state.anonymous, config.currency)
-    const anonymousBreakdownLocal = calculateDenominationBreakdown(state.anonymous, config.currency)
-    const anonymousHasData = anonymousTotalLocal > 0
-
-    if (namedHasData || anonymousHasData) {
-      const denominations = getDenominations(config.currency)
-      const billsWithData = getDenominationsWithData(
-        filterDenominationsByType(denominations, 'bill'),
-        state.anonymous,
-        state.namedCounts
-      )
-      if (billsWithData.length > 0) {
-        lines.push(`### 💵 ${t('cashCounter.bills')}`)
-        lines.push(`| ${t('cashCounter.denomination')} | ${t('cashCounter.named')} | ${t('cashCounter.anonymous')} |`)
-        lines.push('|---|---|---|')
-        for (const d of billsWithData) {
-          const nc = state.namedCounts[d.value] || 0
-          const ac = state.anonymous[d.value] || 0
-          lines.push(`| ${d.label} | ${nc > 0 ? nc : '—'} | ${ac > 0 ? ac : '—'} |`)
-        }
-        lines.push('')
-      }
-
-      const coinsWithData = getDenominationsWithData(
-        filterDenominationsByType(denominations, 'coin'),
-        state.anonymous,
-        state.namedCounts
-      )
-      if (coinsWithData.length > 0) {
-        lines.push(`### ⚪ ${t('cashCounter.coins')}`)
-        lines.push(`| ${t('cashCounter.denomination')} | ${t('cashCounter.named')} | ${t('cashCounter.anonymous')} |`)
-        lines.push('|---|---|---|')
-        for (const d of coinsWithData) {
-          const nc = state.namedCounts[d.value] || 0
-          const ac = state.anonymous[d.value] || 0
-          lines.push(`| ${d.label} | ${nc > 0 ? nc : '—'} | ${ac > 0 ? ac : '—'} |`)
-        }
-        lines.push('')
-      }
-    }
-
-    lines.push('---')
-    lines.push(`### ${t('cashCounter.excelExport')}`)
-    
-    // Generate TSV for all denominations
-    const allDenominations = getDenominations(config.currency)
-    const tsvHeader = [t('cashCounter.denomination'), ...allDenominations.map(d => d.label)].join('\t')
-    const tsvCounts = [t('cashCounter.counts'), ...allDenominations.map(d => {
-      const nc = state.namedCounts[d.value] || 0
-      const ac = state.anonymous[d.value] || 0
-      return nc + ac
-    })].join('\t')
-
-    lines.push(tsvHeader)
-    lines.push(tsvCounts)
-    lines.push('')
-
-    const { language } = i18n
-
-    lines.push('---')
-    lines.push(`**${t('cashCounter.namedTotal')}:** ${formatCurrencyAmount(namedTotalLocal, currency, language)} (${t('cashCounter.bills')}: ${formatCurrencyAmount(namedBreakdownLocal.bills, currency, language)}, ${t('cashCounter.coins')}: ${formatCurrencyAmount(namedBreakdownLocal.coins, currency, language)})`)
-    lines.push('')
-    lines.push(`**${t('cashCounter.anonymousTotal')}:** ${formatCurrencyAmount(anonymousTotalLocal, currency, language)} (${t('cashCounter.bills')}: ${formatCurrencyAmount(anonymousBreakdownLocal.bills, currency, language)}, ${t('cashCounter.coins')}: ${formatCurrencyAmount(anonymousBreakdownLocal.coins, currency, language)})`)
-    lines.push('')
-
-    const grandTotalLocal = namedTotalLocal + anonymousTotalLocal
-    const grandBreakdownLocal = {
-      bills: namedBreakdownLocal.bills + anonymousBreakdownLocal.bills,
-      coins: namedBreakdownLocal.coins + anonymousBreakdownLocal.coins,
-    }
-
-    lines.push(`**${t('cashCounter.grandTotal')}:** ${formatCurrencyAmount(grandTotalLocal, currency, language)} (${t('cashCounter.bills')}: ${formatCurrencyAmount(grandBreakdownLocal.bills, currency, language)}, ${t('cashCounter.coins')}: ${formatCurrencyAmount(grandBreakdownLocal.coins, currency, language)})`)
-    lines.push('')
-
-    if (config.targetAmount > 0) {
-      lines.push(`**${t('cashCounter.transactionsTotal')}:** ${formatCurrencyAmount(config.targetAmount, currency, language)}`)
-      lines.push('')
-
-      const diff = grandTotalLocal - config.targetAmount
-      const absDiff = Math.abs(diff)
-      // @MX:NOTE: 0.01 tolerance accounts for floating point precision in currency calculations
-      const tolerance = 0.01
-      if (absDiff <= tolerance) {
-        lines.push(`✅ **${t('cashCounter.match')}** — ${formatCurrencyAmount(absDiff, currency, language)}`)
-      } else if (diff > 0) {
-        lines.push(`⬆️ **${t('cashCounter.excess')}** — ${formatCurrencyAmount(absDiff, currency, language)}`)
-      } else {
-        lines.push(`⬇️ **${t('cashCounter.shortage')}** — ${formatCurrencyAmount(absDiff, currency, language)}`)
-      }
-    }
-
-    const markdown = lines.join('\n')
+    const markdown = buildCashCounterMarkdown({
+      anonymous: state.anonymous,
+      namedCounts: state.namedCounts,
+      config,
+      t,
+      language: i18n.language,
+    })
 
     const scheduleCopyReset = (isError: boolean) => {
       if (copyTimeoutRef.current) {
