@@ -33,6 +33,11 @@ async function getMsalInstance(): Promise<PublicClientApplication> {
       },
     })
     await instance.initialize()
+    // Handle any pending redirect response so MSAL properly completes/closes popup or redirect flows
+    const redirectResult = await instance.handleRedirectPromise()
+    if (redirectResult?.account) {
+      instance.setActiveAccount(redirectResult.account)
+    }
     return instance
   })()
 
@@ -51,18 +56,28 @@ async function getAccessToken(): Promise<string> {
       })
       return silent.accessToken
     } catch {
-      // Fall back to interactive popup
+      // Fall back to interactive flow
     }
   }
 
-  const interactive = await instance.acquireTokenPopup({
-    scopes: ONEDRIVE_SCOPES,
-  })
-  account = interactive.account ?? account
-  if (account) {
-    instance.setActiveAccount(account)
+  try {
+    const interactive = await instance.acquireTokenPopup({
+      scopes: ONEDRIVE_SCOPES,
+    })
+    account = interactive.account ?? account
+    if (account) {
+      instance.setActiveAccount(account)
+    }
+    return interactive.accessToken
+  } catch (err) {
+    const code = (err as { errorCode?: string })?.errorCode
+    if (code === 'block_nested_popups' || code === 'popup_window_error') {
+      throw new Error(
+        'Pop-up sign-in was blocked by the browser/webview. Please open the app directly in Chrome or Safari (not inside an embedded pane) and try again.'
+      )
+    }
+    throw err
   }
-  return interactive.accessToken
 }
 
 export async function uploadToOneDrive(filename: string, jsonContent: string): Promise<CloudBackupFile> {
@@ -130,4 +145,18 @@ export async function downloadFromOneDrive(itemId: string): Promise<string> {
   }
 
   return res.text()
+}
+
+export async function deleteFromOneDrive(itemId: string): Promise<void> {
+  const token = await getAccessToken()
+  const res = await fetch(`https://graph.microsoft.com/v1.0/me/drive/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`OneDrive delete failed (${res.status})`)
+  }
 }

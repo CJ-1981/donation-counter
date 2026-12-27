@@ -162,6 +162,8 @@
     "cloudEmpty": "{{provider}}에 저장된 백업 파일이 없습니다.",
     "cloudFailed": "클라우드 동기화에 실패했습니다.",
     "cloudPickerTitle": "{{provider}} 백업 선택",
-    "cloudSetupHint": "직접 연동을 사용하려면 VITE_GOOGLE_CLIENT_ID 또는 VITE_ONEDRIVE_CLIENT_ID 환경변수를 설정하세요."
+    "cloudSetupHint": "직접 연동을 사용하려면 VITE_GOOGLE_CLIENT_ID 또는 VITE_ONEDRIVE_CLIENT_ID 환경변수를 설정하세요.",
+    "cloudDeleteConfirm": "{{provider}}에서 {{filename}} 백업을 삭제하시겠습니까?",
+    "cloudDeleteSuccess": "{{provider}}에서 삭제됨: {{filename}}"
   }
 }

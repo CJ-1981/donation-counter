@@ -193,3 +193,18 @@ export async function downloadFromGoogleDrive(fileId: string): Promise<string> {
 
   return res.text()
 }
+
+export async function deleteFromGoogleDrive(fileId: string): Promise<void> {
+  const token = await getAccessToken()
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  if (!res.ok && res.status !== 204) {
+    if (res.status === 401) cachedToken = null
+    throw new Error(`Google Drive delete failed (${res.status})`)
+  }
+}

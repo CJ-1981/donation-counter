@@ -15,6 +15,7 @@ import {
   uploadToGoogleDrive,
   listGoogleDriveBackups,
   downloadFromGoogleDrive,
+  deleteFromGoogleDrive,
   type CloudBackupFile,
 } from '../utils/googleDriveSync'
 import {
@@ -22,6 +23,7 @@ import {
   uploadToOneDrive,
   listOneDriveBackups,
   downloadFromOneDrive,
+  deleteFromOneDrive,
 } from '../utils/oneDriveSync'
 
 type CloudProvider = 'google' | 'onedrive'
@@ -80,6 +82,34 @@ export function BackupSyncSection() {
         return
       }
       setCloudPicker({ provider, files })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('backup.cloudFailed')
+      showStatus('error', `${providerLabel(provider)}: ${msg}`)
+    } finally {
+      setCloudBusy(null)
+    }
+  }
+
+  const handleCloudDeleteFile = async (provider: CloudProvider, file: CloudBackupFile) => {
+    const confirmed = window.confirm(
+      t('backup.cloudDeleteConfirm', { provider: providerLabel(provider), filename: file.name })
+    )
+    if (!confirmed) return
+
+    const busyKey = `${provider}-delete-${file.id}`
+    setCloudBusy(busyKey)
+    try {
+      if (provider === 'google') {
+        await deleteFromGoogleDrive(file.id)
+      } else {
+        await deleteFromOneDrive(file.id)
+      }
+      setCloudPicker(prev => {
+        if (!prev) return null
+        const remaining = prev.files.filter(f => f.id !== file.id)
+        return remaining.length > 0 ? { ...prev, files: remaining } : null
+      })
+      showStatus('success', t('backup.cloudDeleteSuccess', { provider: providerLabel(provider), filename: file.name }))
     } catch (err) {
       const msg = err instanceof Error ? err.message : t('backup.cloudFailed')
       showStatus('error', `${providerLabel(provider)}: ${msg}`)
@@ -340,12 +370,12 @@ export function BackupSyncSection() {
 
             <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl">
               {cloudPicker.files.map(file => (
-                <li key={file.id}>
+                <li key={file.id} className="flex items-center">
                   <button
                     type="button"
                     disabled={cloudBusy !== null}
                     onClick={() => handleCloudSelectFile(cloudPicker.provider, file)}
-                    className="w-full text-left px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 transition-colors flex flex-col gap-0.5"
+                    className="flex-1 min-w-0 text-left px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-700/60 disabled:opacity-50 transition-colors flex flex-col gap-0.5"
                   >
                     <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
                       {file.name}
@@ -355,6 +385,18 @@ export function BackupSyncSection() {
                         ? new Date(file.modifiedTime).toLocaleString(i18n.language === 'ko' ? 'ko-KR' : undefined)
                         : ''}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cloudBusy !== null}
+                    onClick={() => handleCloudDeleteFile(cloudPicker.provider, file)}
+                    aria-label={t('tracker.deleteRecord')}
+                    title={t('tracker.deleteRecord')}
+                    className="shrink-0 mr-2 p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 disabled:opacity-50 transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
                   </button>
                 </li>
               ))}
