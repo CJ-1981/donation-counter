@@ -86,8 +86,18 @@ async function getAccessToken(): Promise<string> {
   }
 }
 
+async function ensureAppRoot(token: string): Promise<void> {
+  // Calling GET /special/approot provisions the app folder in personal OneDrive if it doesn't exist yet
+  await fetch('https://graph.microsoft.com/v1.0/me/drive/special/approot', {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+}
+
 export async function uploadToOneDrive(filename: string, jsonContent: string): Promise<CloudBackupFile> {
   const token = await getAccessToken()
+  await ensureAppRoot(token)
   const url = `https://graph.microsoft.com/v1.0/me/drive/special/approot:/${encodeURIComponent(filename)}:/content`
 
   const res = await fetch(url, {
@@ -100,7 +110,8 @@ export async function uploadToOneDrive(filename: string, jsonContent: string): P
   })
 
   if (!res.ok) {
-    throw new Error(`OneDrive upload failed (${res.status})`)
+    const detail = await res.text().catch(() => '')
+    throw new Error(`OneDrive upload failed (${res.status})${detail ? `: ${detail}` : ''}`)
   }
 
   const item = await res.json()
@@ -122,6 +133,9 @@ export async function listOneDriveBackups(): Promise<CloudBackupFile[]> {
     },
   })
 
+  if (res.status === 404) {
+    return []
+  }
   if (!res.ok) {
     throw new Error(`OneDrive list failed (${res.status})`)
   }
