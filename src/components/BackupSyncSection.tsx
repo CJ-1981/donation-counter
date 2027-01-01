@@ -9,7 +9,12 @@ import {
   type BackupSnapshotV1,
   type BackupSnapshotSummary,
 } from '../utils/backupSnapshot'
-import { formatCurrencyAmount } from '../utils/denominationUtils'
+import { formatCurrencyAmount, calculateDenominationTotal } from '../utils/denominationUtils'
+import {
+  parseMarkdownImport,
+  applyMarkdownImport,
+  type MarkdownImportData,
+} from '../utils/markdownImport'
 import {
   isGoogleDriveConfigured,
   uploadToGoogleDrive,
@@ -31,10 +36,11 @@ type CloudProvider = 'google' | 'onedrive'
 export function BackupSyncSection() {
   const { t, i18n } = useTranslation()
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [pendingSnapshot, setPendingSnapshot] = useState<{
-    snapshot: BackupSnapshotV1
-    summary: BackupSnapshotSummary
-  } | null>(null)
+  const [pendingSnapshot, setPendingSnapshot] = useState<
+    | { kind: 'json'; snapshot: BackupSnapshotV1; summary: BackupSnapshotSummary }
+    | { kind: 'markdown'; data: MarkdownImportData; summary: BackupSnapshotSummary }
+    | null
+  >(null)
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error'
     text: string
@@ -133,6 +139,7 @@ export function BackupSyncSection() {
       }
       setCloudPicker(null)
       setPendingSnapshot({
+        kind: 'json',
         snapshot,
         summary: summarizeBackupSnapshot(snapshot),
       })
@@ -202,15 +209,42 @@ export function BackupSyncSection() {
 
     try {
       const text = await file.text()
-      const parsed = JSON.parse(text)
-      const snapshot = validateBackupSnapshot(parsed)
-      if (!snapshot) {
+      if (text.trimStart().startsWith('{')) {
+        const snapshot = validateBackupSnapshot(JSON.parse(text))
+        if (!snapshot) {
+          showStatus('error', t('backup.invalidFile'))
+          return
+        }
+        setPendingSnapshot({
+          kind: 'json',
+          snapshot,
+          summary: summarizeBackupSnapshot(snapshot),
+        })
+        return
+      }
+      // Exported markdown (.md/.txt): cash counter tables + optional roster
+      let fallbackCurrency = 'EUR'
+      try {
+        const config = JSON.parse(localStorage.getItem('cashcounter_config') || 'null')
+        if (config?.currency) fallbackCurrency = config.currency
+      } catch { /* keep EUR */ }
+      const data = parseMarkdownImport(text, fallbackCurrency)
+      if (!data) {
         showStatus('error', t('backup.invalidFile'))
         return
       }
       setPendingSnapshot({
-        snapshot,
-        summary: summarizeBackupSnapshot(snapshot),
+        kind: 'markdown',
+        data,
+        summary: {
+          date: data.date || '',
+          exportedAt: data.date || '',
+          currency: data.currency,
+          cashGrandTotal:
+            calculateDenominationTotal(data.namedCounts, data.currency) +
+            calculateDenominationTotal(data.anonymous, data.currency),
+          logCount: data.logs?.length ?? 0,
+        },
       })
     } catch {
       showStatus('error', t('backup.invalidFile'))
@@ -220,7 +254,11 @@ export function BackupSyncSection() {
   const handleConfirmImport = () => {
     if (!pendingSnapshot) return
     try {
-      applyBackupSnapshot(pendingSnapshot.snapshot)
+      if (pendingSnapshot.kind === 'markdown') {
+        applyMarkdownImport(pendingSnapshot.data)
+      } else {
+        applyBackupSnapshot(pendingSnapshot.snapshot)
+      }
       setPendingSnapshot(null)
       showStatus('success', t('backup.importSuccess'))
     } catch {
@@ -290,7 +328,7 @@ export function BackupSyncSection() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,application/json"
+        accept=".json,.md,.markdown,.txt,application/json,text/markdown,text/plain"
         className="hidden"
         onChange={handleFileChange}
       />
@@ -442,9 +480,13 @@ export function BackupSyncSection() {
 
             <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-3 space-y-1.5 text-sm text-slate-700 dark:text-slate-200">
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500 dark:text-slate-400">{t('backup.summaryExportedAt')}</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {pendingSnapshot.kind === 'markdown' ? t('backup.summaryDate') : t('backup.summaryExportedAt')}
+                </span>
                 <span className="font-semibold text-right">
-                  {new Date(pendingSnapshot.summary.exportedAt).toLocaleString(i18n.language === 'ko' ? 'ko-KR' : undefined)}
+                  {pendingSnapshot.kind === 'markdown'
+                    ? pendingSnapshot.summary.date || '—'
+                    : new Date(pendingSnapshot.summary.exportedAt).toLocaleString(i18n.language === 'ko' ? 'ko-KR' : undefined)}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
@@ -460,13 +502,19 @@ export function BackupSyncSection() {
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 dark:text-slate-400">{t('backup.summaryLogCount')}</span>
                 <span className="font-semibold">
-                  {t('backup.logCountValue', { count: pendingSnapshot.summary.logCount })}
+                  {pendingSnapshot.kind === 'markdown' && !pendingSnapshot.data.logs
+                    ? t('backup.markdownCashOnly')
+                    : t('backup.logCountValue', { count: pendingSnapshot.summary.logCount })}
                 </span>
               </div>
             </div>
 
             <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
-              {t('backup.confirmWarning')}
+              {pendingSnapshot.kind === 'markdown'
+                ? pendingSnapshot.data.logs
+                  ? t('backup.markdownWarning')
+                  : t('backup.markdownCashOnlyWarning')
+                : t('backup.confirmWarning')}
             </p>
 
             <div className="flex gap-2 justify-end">

@@ -135,16 +135,16 @@
     "copyBothSuccessDesc": "현금 계수와 헌금 명단 내용이 모두 클립보드에 복사되었습니다."
   },
   "backup": {
-    "title": "백업 내보내기 / 불러오기 (JSON)",
-    "subtitle": "Google Drive, OneDrive 등 개인 클라우드 드라이브에 저장하거나 불러올 수 있습니다.",
+    "title": "백업 내보내기 / 불러오기",
+    "subtitle": "Google Drive, OneDrive 등 개인 클라우드 드라이브에 저장하거나 불러올 수 있습니다. 내보낸 마크다운(.md)도 불러올 수 있습니다.",
     "download": "다운로드 (.json)",
     "share": "공유 (드라이브/앱)",
-    "import": "불러오기 (.json)",
+    "import": "불러오기 (.json/.md)",
     "exportSuccess": "백업 파일 저장됨: {{filename}}",
     "shareSuccess": "백업 파일 공유 완료: {{filename}}",
     "shareUnsupported": "이 브라우저는 파일 공유를 지원하지 않습니다. 다운로드를 이용하세요.",
     "exportFailed": "백업 파일 생성에 실패했습니다.",
-    "invalidFile": "유효하지 않은 백업 JSON 파일입니다.",
+    "invalidFile": "유효하지 않은 파일입니다. (백업 JSON 또는 내보낸 마크다운)",
     "importSuccess": "백업 데이터를 불러왔습니다.",
     "confirmTitle": "백업 불러오기 확인",
     "summaryExportedAt": "백업 일시",
@@ -163,6 +163,10 @@
     "cloudPickerTitle": "{{provider}} 백업 선택",
     "cloudSetupHint": "직접 연동을 사용하려면 VITE_GOOGLE_CLIENT_ID 또는 VITE_ONEDRIVE_CLIENT_ID 환경변수를 설정하세요.",
     "cloudDeleteConfirm": "{{provider}}에서 {{filename}} 백업을 삭제하시겠습니까?",
-    "cloudDeleteSuccess": "{{provider}}에서 삭제됨: {{filename}}"
+    "cloudDeleteSuccess": "{{provider}}에서 삭제됨: {{filename}}",
+    "summaryDate": "계수 날짜",
+    "markdownCashOnly": "현금 계수만 (명단 없음)",
+    "markdownWarning": "현재 현금 계수 데이터와 헌금 명단이 이 마크다운 내용으로 덮어씌워집니다.",
+    "markdownCashOnlyWarning": "현재 현금 계수 데이터가 이 마크다운 내용으로 덮어씌워집니다. 헌금 명단은 그대로 유지됩니다."
   }
 }
