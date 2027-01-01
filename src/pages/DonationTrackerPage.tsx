@@ -30,6 +30,28 @@ function getChosung(str: string) {
   return result
 }
 
+// New-donor marker appended to log names. Editing an entry loads the name
+// with the marker still attached, so strip it (repeatedly, to heal entries
+// where it was appended twice) before re-adding it exactly once on submit.
+const NEW_MEMBER_SUFFIXES = [' (신규성도)', ' (New Member)']
+
+function stripNewMemberSuffix(name: string): { baseName: string; hadSuffix: boolean } {
+  let baseName = name.trim()
+  let hadSuffix = false
+  let matched = true
+  while (matched) {
+    matched = false
+    for (const suffix of NEW_MEMBER_SUFFIXES) {
+      if (baseName.endsWith(suffix)) {
+        baseName = baseName.slice(0, -suffix.length).trim()
+        hadSuffix = true
+        matched = true
+      }
+    }
+  }
+  return { baseName, hadSuffix }
+}
+
 export default function DonationTrackerPage() {
   const { t, i18n } = useTranslation()
 
@@ -659,10 +681,11 @@ export default function DonationTrackerPage() {
     } else if (e.key === 'Enter') {
       e.preventDefault()
       skipDropdownOpenRef.current = true
+      // Only take a candidate the user explicitly highlighted (arrow keys /
+      // mouse). Otherwise Enter keeps the typed name, so a new donor can be
+      // entered even while similar candidates are shown.
       if (showDropdown && searchResults.length > 0 && focusedSearchIndex >= 0) {
         setNameInput(searchResults[focusedSearchIndex].name)
-      } else if (showDropdown && searchResults.length > 0) {
-        setNameInput(searchResults[0].name)
       } else if (!nameInput.trim()) {
         setNameInput('__anonymous__')
       } else {
@@ -698,7 +721,7 @@ export default function DonationTrackerPage() {
 
   const handleFormSubmit = (e?: React.FormEvent, customTypeOverride?: string) => {
     if (e) e.preventDefault()
-    let name = nameInput.trim()
+    const name = nameInput.trim()
     const amountVal = parseFloat(amountInput)
     const finalSubmitType = customTypeOverride || finalType
 
@@ -717,10 +740,21 @@ export default function DonationTrackerPage() {
 
     const anonSuffix = `-${t('tracker.anonymousRaw')}`;
     const isAnonymousEntry = name === '__anonymous__' || name.endsWith(anonSuffix);
-    
-    let logName = name;
-    if (!isAnonymousEntry && name && !members.includes(name)) {
-      logName = `${name}${t('tracker.newMemberSuffix', ' (New Member)')}`;
+
+    // The name may already carry the new-donor marker (editing an existing
+    // entry). Strip it first so it is never appended twice, but remember it
+    // so the marker is preserved on the edited entry.
+    const { baseName, hadSuffix: hadNewMemberSuffix } = isAnonymousEntry
+      ? { baseName: name, hadSuffix: false }
+      : stripNewMemberSuffix(name)
+    if (!baseName) {
+      showModal(t('tracker.notification'), t('tracker.enterName'))
+      return
+    }
+
+    let logName = baseName;
+    if (!isAnonymousEntry && (hadNewMemberSuffix || !members.includes(baseName))) {
+      logName = `${baseName}${t('tracker.newMemberSuffix', ' (New Member)')}`;
     }
 
     const newLog: LogEntry = {
@@ -749,12 +783,12 @@ export default function DonationTrackerPage() {
     }
     
     if (!isAnonymousEntry) {
-      const updatedHistory = [name, ...nameHistory.filter(n => n !== name)].slice(0, 10)
+      const updatedHistory = [baseName, ...nameHistory.filter(n => n !== baseName)].slice(0, 10)
       setNameHistory(updatedHistory)
       localStorage.setItem('church_name_history', JSON.stringify(updatedHistory))
       
-      if (!members.includes(name)) {
-        const newMembers = [...members, name]
+      if (!members.includes(baseName)) {
+        const newMembers = [...members, baseName]
         setMembers(newMembers)
       }
     }
@@ -1038,18 +1072,11 @@ export default function DonationTrackerPage() {
     return () => window.removeEventListener('keydown', handleCopyShortcut)
   }, [showKeyModal, modalState.isOpen])
 
-  const newMemberSuffixes = Array.from(new Set([
-    t('tracker.newMemberSuffix', ' (New Member)'),
-    ' (신규성도)',
-    ' (New Member)'
-  ]))
-
   const newMemberNames = Array.from(new Set(
     logs
       .map(log => {
-        const matchedSuffix = newMemberSuffixes.find(suffix => log.name.endsWith(suffix))
-        if (!matchedSuffix) return null
-        return log.name.slice(0, -matchedSuffix.length).trim()
+        const { baseName, hadSuffix } = stripNewMemberSuffix(log.name)
+        return hadSuffix && baseName ? baseName : null
       })
       .filter((n): n is string => Boolean(n))
   ))
@@ -1109,6 +1136,153 @@ export default function DonationTrackerPage() {
       <section className="lg:col-span-7 flex flex-col">
         <div className="bg-white dark:bg-slate-800 p-4 md:p-6 rounded-2xl shadow-md border border-slate-200 dark:border-slate-700 flex-1">
           <form onSubmit={handleFormSubmit} className="space-y-3 md:space-y-4">
+            {/* DONATION TYPES */}
+            <div className="space-y-2">
+              <label className="block text-base sm:text-lg font-bold text-slate-700 dark:text-slate-300">
+                <span>{t('tracker.selectDonationType')}</span>
+              </label>
+              
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                {donationTypes.map((type, idx) => {
+                  const isActive = !showCustomType && selectedType === type
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      id={`typeBtn-${idx}`}
+                      tabIndex={1 + idx}
+                      onClick={() => {
+                        setSelectedType(type)
+                        setCustomType('')
+                        setShowCustomType(false)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === ' ' || e.key === 'Spacebar') {
+                          e.preventDefault()
+                          setSelectedType(type)
+                          setCustomType('')
+                          setShowCustomType(false)
+                        } else if (e.key === 'Enter') {
+                          e.preventDefault()
+                          setSelectedType(type)
+                          setCustomType('')
+                          setShowCustomType(false)
+                          // Type is chosen first now: advance to the name field,
+                          // unless name + amount are already filled (e.g. changing
+                          // the type while editing), in which case Enter saves.
+                          if (nameInput.trim() && parseFloat(amountInput) > 0) {
+                            handleFormSubmit(undefined, type)
+                          }
+                          document.getElementById('memberNameInput')?.focus()
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault()
+                          const next = document.getElementById(`typeBtn-${idx + 1}`)
+                          if (next) next.focus()
+                          else {
+                            const custom = document.getElementById('customTypeInput')
+                            if (custom) custom.focus()
+                            else document.getElementById('memberNameInput')?.focus()
+                          }
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault()
+                          const prev = document.getElementById(`typeBtn-${idx - 1}`)
+                          if (prev) prev.focus()
+                          else document.getElementById('donationAmount')?.focus()
+                        }
+                      }}
+                      aria-pressed={isActive}
+                      className={`min-h-[44px] py-2 px-1.5 sm:p-3 font-bold text-xs sm:text-sm md:text-base rounded-xl border-2 transition-all flex flex-col justify-center items-center gap-0.5 focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
+                        isActive 
+                        ? 'border-violet-600 bg-violet-50 dark:bg-violet-900/40 text-violet-900 dark:text-violet-100 ring-2 ring-violet-600/10' 
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 bg-white dark:bg-slate-800'
+                      }`}
+                    >
+                      <span className="min-w-0 text-center leading-tight">{getDisplayType(type)}</span>
+                      {idx < DONATION_TYPE_SHORTCUT_LABELS.length && (
+                        <kbd
+                          className={`hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded border leading-none ${
+                            isActive
+                              ? 'text-violet-700 dark:text-violet-200 bg-violet-100 dark:bg-violet-800/60 border-violet-300 dark:border-violet-600'
+                              : 'text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700'
+                          }`}
+                          title={`Option/Alt + ${DONATION_TYPE_SHORTCUT_LABELS[idx]}`}
+                        >
+                          {`${altPrefix}${DONATION_TYPE_SHORTCUT_LABELS[idx]}`}
+                        </kbd>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {showCustomType ? (
+                <div className="pt-0.5">
+                  <label htmlFor="customTypeInput" className="sr-only">
+                    {t('tracker.customInput')}
+                  </label>
+                  <div className="flex items-center gap-1 pr-1.5 border-2 border-violet-500/70 dark:border-violet-500 rounded-xl bg-slate-50 dark:bg-slate-900/50 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
+                    <input
+                      type="text"
+                      id="customTypeInput"
+                      autoFocus
+                      tabIndex={1 + donationTypes.length}
+                      value={customType}
+                      onChange={e => {
+                        const val = e.target.value
+                        setCustomType(val)
+                        setSelectedType(val.trim() || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          const parsedAmount = parseFloat(amountInput)
+                          if (nameInput.trim() && !isNaN(parsedAmount) && parsedAmount > 0) {
+                            handleFormSubmit(undefined)
+                          }
+                          document.getElementById('memberNameInput')?.focus()
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault()
+                          document.getElementById('memberNameInput')?.focus()
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault()
+                          document.getElementById(`typeBtn-${donationTypes.length - 1}`)?.focus()
+                        }
+                      }}
+                      placeholder={t('tracker.customInputPlaceholder')}
+                      className="flex-1 min-w-0 text-base p-2.5 sm:p-3 pr-2 bg-transparent outline-none font-semibold placeholder:text-slate-400 dark:placeholder:text-slate-500 dark:text-slate-100"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Clear ${t('tracker.customInputPlaceholder')}`}
+                      onClick={() => {
+                        setCustomType('')
+                        setShowCustomType(false)
+                        setSelectedType(prev => prev || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
+                      }}
+                      className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  tabIndex={1 + donationTypes.length}
+                  onClick={() => setShowCustomType(true)}
+                  className="w-full min-h-[40px] py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-400 transition-colors flex items-center justify-center gap-2"
+                >
+                  <span>+ {t('tracker.customInputPlaceholder')}</span>
+                  <kbd
+                    className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded leading-none"
+                    title="Option/Alt + U"
+                  >
+                    {`${altPrefix}U`}
+                  </kbd>
+                </button>
+              )}
+            </div>
+
             {/* NAME INPUT */}
             <div className="relative" ref={searchDropdownRef}>
               <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -1154,7 +1328,7 @@ export default function DonationTrackerPage() {
                   aria-controls="name-dropdown"
                   aria-autocomplete="list"
                   aria-activedescendant={showDropdown && focusedSearchIndex >= 0 && focusedSearchIndex < searchResults.length ? `option-${focusedSearchIndex}` : undefined}
-                  tabIndex={1}
+                  tabIndex={10}
                   value={nameInput === '__anonymous__' ? t('tracker.anonymousRaw') : nameInput}
                   onChange={(e) => {
                     const val = e.target.value
@@ -1232,7 +1406,7 @@ export default function DonationTrackerPage() {
                 <input 
                   type="number" 
                   id="donationAmount"
-                  tabIndex={2}
+                  tabIndex={11}
                   inputMode="decimal" 
                   step="any" 
                   min="0.01" 
@@ -1286,143 +1460,6 @@ export default function DonationTrackerPage() {
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"/></svg>
                   <span>{t('tracker.quickSave')}</span>
-                </button>
-              )}
-            </div>
-
-            {/* DONATION TYPES */}
-            <div className="space-y-2">
-              <label className="block text-base sm:text-lg font-bold text-slate-700 dark:text-slate-300">
-                <span>{t('tracker.selectDonationType')}</span>
-              </label>
-              
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
-                {donationTypes.map((type, idx) => {
-                  const isActive = !showCustomType && selectedType === type
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      id={`typeBtn-${idx}`}
-                      tabIndex={10 + idx}
-                      onClick={() => {
-                        setSelectedType(type)
-                        setCustomType('')
-                        setShowCustomType(false)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === ' ' || e.key === 'Spacebar') {
-                          e.preventDefault()
-                          setSelectedType(type)
-                          setCustomType('')
-                          setShowCustomType(false)
-                        } else if (e.key === 'Enter') {
-                          e.preventDefault()
-                          setSelectedType(type)
-                          setCustomType('')
-                          setShowCustomType(false)
-                          handleFormSubmit(undefined, type)
-                          document.getElementById('memberNameInput')?.focus()
-                        } else if (e.key === 'ArrowDown') {
-                          e.preventDefault()
-                          const next = document.getElementById(`typeBtn-${idx + 1}`)
-                          if (next) next.focus()
-                          else document.getElementById('customTypeInput')?.focus()
-                        } else if (e.key === 'ArrowUp') {
-                          e.preventDefault()
-                          const prev = document.getElementById(`typeBtn-${idx - 1}`)
-                          if (prev) prev.focus()
-                          else document.getElementById('donationAmount')?.focus()
-                        }
-                      }}
-                      aria-pressed={isActive}
-                      className={`min-h-[44px] py-2 px-1.5 sm:p-3 font-bold text-xs sm:text-sm md:text-base rounded-xl border-2 transition-all flex flex-col justify-center items-center gap-0.5 focus:outline-none focus:ring-4 focus:ring-violet-500/40 focus:border-violet-600 ${
-                        isActive 
-                        ? 'border-violet-600 bg-violet-50 dark:bg-violet-900/40 text-violet-900 dark:text-violet-100 ring-2 ring-violet-600/10' 
-                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 bg-white dark:bg-slate-800'
-                      }`}
-                    >
-                      <span className="min-w-0 text-center leading-tight">{getDisplayType(type)}</span>
-                      {idx < DONATION_TYPE_SHORTCUT_LABELS.length && (
-                        <kbd
-                          className={`hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded border leading-none ${
-                            isActive
-                              ? 'text-violet-700 dark:text-violet-200 bg-violet-100 dark:bg-violet-800/60 border-violet-300 dark:border-violet-600'
-                              : 'text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700'
-                          }`}
-                          title={`Option/Alt + ${DONATION_TYPE_SHORTCUT_LABELS[idx]}`}
-                        >
-                          {`${altPrefix}${DONATION_TYPE_SHORTCUT_LABELS[idx]}`}
-                        </kbd>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-
-              {showCustomType ? (
-                <div className="pt-0.5">
-                  <label htmlFor="customTypeInput" className="sr-only">
-                    {t('tracker.customInput')}
-                  </label>
-                  <div className="flex items-center gap-1 pr-1.5 border-2 border-violet-500/70 dark:border-violet-500 rounded-xl bg-slate-50 dark:bg-slate-900/50 focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-4 focus-within:ring-violet-500/20 focus-within:border-violet-600 transition-all">
-                    <input
-                      type="text"
-                      id="customTypeInput"
-                      autoFocus
-                      tabIndex={10 + donationTypes.length}
-                      value={customType}
-                      onChange={e => {
-                        const val = e.target.value
-                        setCustomType(val)
-                        setSelectedType(val.trim() || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          const parsedAmount = parseFloat(amountInput)
-                          if (nameInput.trim() && !isNaN(parsedAmount) && parsedAmount > 0) {
-                            handleFormSubmit(undefined)
-                          }
-                          document.getElementById('memberNameInput')?.focus()
-                        } else if (e.key === 'ArrowDown') {
-                          e.preventDefault()
-                          document.getElementById('memberNameInput')?.focus()
-                        } else if (e.key === 'ArrowUp') {
-                          e.preventDefault()
-                          document.getElementById('donationAmount')?.focus()
-                        }
-                      }}
-                      placeholder={t('tracker.customInputPlaceholder')}
-                      className="flex-1 min-w-0 text-base p-2.5 sm:p-3 pr-2 bg-transparent outline-none font-semibold placeholder:text-slate-400 dark:placeholder:text-slate-500 dark:text-slate-100"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Clear ${t('tracker.customInputPlaceholder')}`}
-                      onClick={() => {
-                        setCustomType('')
-                        setShowCustomType(false)
-                        setSelectedType(prev => prev || donationTypes[0] || DEFAULT_TYPES_KEYS[0])
-                      }}
-                      className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowCustomType(true)}
-                  className="w-full min-h-[40px] py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-400 transition-colors flex items-center justify-center gap-2"
-                >
-                  <span>+ {t('tracker.customInputPlaceholder')}</span>
-                  <kbd
-                    className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded leading-none"
-                    title="Option/Alt + U"
-                  >
-                    {`${altPrefix}U`}
-                  </kbd>
                 </button>
               )}
             </div>
