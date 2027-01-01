@@ -46,6 +46,9 @@ export function BackupSyncSection() {
     text: string
   } | null>(null)
   const [cloudBusy, setCloudBusy] = useState<string | null>(null)
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteError, setPasteError] = useState(false)
   const [cloudPicker, setCloudPicker] = useState<{
     provider: CloudProvider
     files: CloudBackupFile[]
@@ -202,25 +205,18 @@ export function BackupSyncSection() {
     }
   }
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-
+  // Shared by file import and paste dialog: JSON backup or exported markdown
+  const handleImportText = (text: string): boolean => {
     try {
-      const text = await file.text()
       if (text.trimStart().startsWith('{')) {
         const snapshot = validateBackupSnapshot(JSON.parse(text))
-        if (!snapshot) {
-          showStatus('error', t('backup.invalidFile'))
-          return
-        }
+        if (!snapshot) return false
         setPendingSnapshot({
           kind: 'json',
           snapshot,
           summary: summarizeBackupSnapshot(snapshot),
         })
-        return
+        return true
       }
       // Exported markdown (.md/.txt): cash counter tables + optional roster
       let fallbackCurrency = 'EUR'
@@ -229,10 +225,7 @@ export function BackupSyncSection() {
         if (config?.currency) fallbackCurrency = config.currency
       } catch { /* keep EUR */ }
       const data = parseMarkdownImport(text, fallbackCurrency)
-      if (!data) {
-        showStatus('error', t('backup.invalidFile'))
-        return
-      }
+      if (!data) return false
       setPendingSnapshot({
         kind: 'markdown',
         data,
@@ -246,8 +239,41 @@ export function BackupSyncSection() {
           logCount: data.logs?.length ?? 0,
         },
       })
+      return true
     } catch {
+      return false
+    }
+  }
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const text = await file.text().catch(() => '')
+    if (!text || !handleImportText(text)) {
       showStatus('error', t('backup.invalidFile'))
+    }
+  }
+
+  const openPasteDialog = async () => {
+    setPasteError(false)
+    setPasteText('')
+    setPasteOpen(true)
+    // Pre-fill from clipboard where the browser allows it (needs permission)
+    try {
+      const clip = await navigator.clipboard?.readText()
+      if (clip) setPasteText(prev => prev || clip)
+    } catch { /* user pastes manually */ }
+  }
+
+  const handlePasteImport = () => {
+    if (!pasteText.trim()) return
+    if (handleImportText(pasteText)) {
+      setPasteOpen(false)
+      setPasteText('')
+      setPasteError(false)
+    } else {
+      setPasteError(true)
     }
   }
 
@@ -288,7 +314,7 @@ export function BackupSyncSection() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <button
           type="button"
           onClick={handleDownload}
@@ -322,6 +348,17 @@ export function BackupSyncSection() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
           </svg>
           <span>{t('backup.import')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={openPasteDialog}
+          className="min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 transition-colors flex items-center justify-center gap-1.5"
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          <span>{t('backup.pasteImport')}</span>
         </button>
       </div>
 
@@ -447,6 +484,54 @@ export function BackupSyncSection() {
                 className="min-h-[40px] px-4 py-2 rounded-lg text-sm font-semibold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100"
               >
                 {t('tracker.cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pasteOpen && (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="paste-import-title"
+        >
+          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-3">
+            <h4 id="paste-import-title" className="text-lg font-extrabold text-slate-900 dark:text-slate-100">
+              {t('backup.pasteTitle')}
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t('backup.pasteHint')}
+            </p>
+            <textarea
+              value={pasteText}
+              onChange={(e) => { setPasteText(e.target.value); setPasteError(false) }}
+              placeholder={t('backup.pastePlaceholder')}
+              rows={10}
+              autoFocus
+              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm font-mono focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+            {pasteError && (
+              <p role="alert" className="text-xs font-medium px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                {t('backup.invalidFile')}
+              </p>
+            )}
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setPasteOpen(false)}
+                className="min-h-[44px] px-4 py-2 rounded-lg text-sm font-semibold bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100"
+              >
+                {t('tracker.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handlePasteImport}
+                disabled={!pasteText.trim()}
+                className="min-h-[44px] px-4 py-2 rounded-lg text-sm font-bold bg-violet-600 hover:bg-violet-700 disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white"
+              >
+                {t('backup.pasteConfirm')}
               </button>
             </div>
           </div>

@@ -167,6 +167,11 @@
     "summaryDate": "Counting date",
     "markdownCashOnly": "Cash counter only (no roster)",
     "markdownWarning": "This will replace your current Cash Counter data and Donation Tracker records with the markdown contents.",
-    "markdownCashOnlyWarning": "This will replace your current Cash Counter data with the markdown contents. Donation Tracker records stay untouched."
+    "markdownCashOnlyWarning": "This will replace your current Cash Counter data with the markdown contents. Donation Tracker records stay untouched.",
+    "pasteImport": "Paste",
+    "pasteTitle": "Import from Pasted Text",
+    "pasteHint": "Paste the exported markdown (cash counter, or counter + roster) or a backup JSON.",
+    "pastePlaceholder": "## 🧮 Cash Counter — ...",
+    "pasteConfirm": "Import"
   }
 }

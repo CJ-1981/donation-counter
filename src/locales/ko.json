@@ -167,6 +167,11 @@
     "summaryDate": "계수 날짜",
     "markdownCashOnly": "현금 계수만 (명단 없음)",
     "markdownWarning": "현재 현금 계수 데이터와 헌금 명단이 이 마크다운 내용으로 덮어씌워집니다.",
-    "markdownCashOnlyWarning": "현재 현금 계수 데이터가 이 마크다운 내용으로 덮어씌워집니다. 헌금 명단은 그대로 유지됩니다."
+    "markdownCashOnlyWarning": "현재 현금 계수 데이터가 이 마크다운 내용으로 덮어씌워집니다. 헌금 명단은 그대로 유지됩니다.",
+    "pasteImport": "붙여넣기",
+    "pasteTitle": "텍스트 붙여넣어 불러오기",
+    "pasteHint": "내보낸 마크다운(현금 계수 / 계수+명단)이나 백업 JSON을 붙여넣으세요.",
+    "pastePlaceholder": "## 🧮 현금 계수 — ...",
+    "pasteConfirm": "불러오기"
   }
 }
