@@ -232,10 +232,11 @@ export function BackupSyncSection() {
         summary: {
           date: data.date || '',
           exportedAt: data.date || '',
-          currency: data.currency,
-          cashGrandTotal:
-            calculateDenominationTotal(data.namedCounts, data.currency) +
-            calculateDenominationTotal(data.anonymous, data.currency),
+          currency: data.cash?.currency || data.logs?.find(log => log.currency)?.currency || fallbackCurrency,
+          cashGrandTotal: data.cash
+            ? calculateDenominationTotal(data.cash.namedCounts, data.cash.currency) +
+              calculateDenominationTotal(data.cash.anonymous, data.cash.currency)
+            : 0,
           logCount: data.logs?.length ?? 0,
         },
       })
@@ -581,7 +582,9 @@ export function BackupSyncSection() {
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 dark:text-slate-400">{t('backup.summaryCashTotal')}</span>
                 <span className="font-semibold">
-                  {formatCurrencyAmount(pendingSnapshot.summary.cashGrandTotal, pendingSnapshot.summary.currency, i18n.language)}
+                  {pendingSnapshot.kind === 'markdown' && !pendingSnapshot.data.cash
+                    ? t('backup.markdownRosterOnly')
+                    : formatCurrencyAmount(pendingSnapshot.summary.cashGrandTotal, pendingSnapshot.summary.currency, i18n.language)}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
@@ -596,9 +599,11 @@ export function BackupSyncSection() {
 
             <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
               {pendingSnapshot.kind === 'markdown'
-                ? pendingSnapshot.data.logs
+                ? pendingSnapshot.data.cash && pendingSnapshot.data.logs
                   ? t('backup.markdownWarning')
-                  : t('backup.markdownCashOnlyWarning')
+                  : pendingSnapshot.data.cash
+                    ? t('backup.markdownCashOnlyWarning')
+                    : t('backup.markdownRosterOnlyWarning')
                 : t('backup.confirmWarning')}
             </p>
 

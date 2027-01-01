@@ -2,13 +2,18 @@ import { CURRENCY_DENOMINATIONS } from '../config/currencyDenominations'
 import { getLocalDateString } from './cacheExpiry'
 import type { BackupLogEntry } from './backupSnapshot'
 
-export interface MarkdownImportData {
-  date: string | null
+export interface MarkdownCashData {
   currency: string
   anonymous: Record<number, number>
   namedCounts: Record<number, number>
   targetAmount: number
-  // null = markdown has no roster section (cash-only export); tracker logs stay untouched
+}
+
+export interface MarkdownImportData {
+  date: string | null
+  // Each side is independent: a missing side stays untouched on import,
+  // so 계수-only and 명단-only markdown can be imported separately.
+  cash: MarkdownCashData | null
   logs: BackupLogEntry[] | null
 }
 
@@ -150,9 +155,11 @@ export function parseMarkdownImport(
     }
   }
 
-  const hasCashData = tableRows > 0
   const hasTotals = /기명 합계|무명 합계|계산 합계|Named Total|Anonymous Total|Total Counted/.test(text)
-  if (!hasCashData && !hasTotals && !logs) return null
+  // Cash side present only when the export actually contains it
+  // (tables, totals, or the cash-counter title); a roster-only paste has none.
+  const hasCashSection = tableRows > 0 || hasTotals || isCashExport
+  if (!hasCashSection && !logs) return null
 
   // Target amount (거래 총액 / Transactions Total); absent in export means it was 0
   let targetAmount = 0
@@ -175,25 +182,31 @@ export function parseMarkdownImport(
     }
   }
 
-  return { date, currency, anonymous, namedCounts, targetAmount, logs }
+  return {
+    date,
+    cash: hasCashSection ? { currency, anonymous, namedCounts, targetAmount } : null,
+    logs,
+  }
 }
 
 export function applyMarkdownImport(data: MarkdownImportData): void {
   const nowTs = Date.now()
   const today = getLocalDateString()
 
-  localStorage.setItem('cashcounter_config', JSON.stringify({
-    currency: data.currency,
-    targetAmount: data.targetAmount,
-  }))
-  localStorage.setItem('cashcounter_standalone', JSON.stringify({
-    version: 3,
-    anonymous: data.anonymous,
-    namedCounts: data.namedCounts,
-    currency: data.currency,
-    lastDate: today,
-    timestamp: nowTs,
-  }))
+  if (data.cash) {
+    localStorage.setItem('cashcounter_config', JSON.stringify({
+      currency: data.cash.currency,
+      targetAmount: data.cash.targetAmount,
+    }))
+    localStorage.setItem('cashcounter_standalone', JSON.stringify({
+      version: 3,
+      anonymous: data.cash.anonymous,
+      namedCounts: data.cash.namedCounts,
+      currency: data.cash.currency,
+      lastDate: today,
+      timestamp: nowTs,
+    }))
+  }
 
   let mergedTypes: string[] | undefined
   let mergedHistory: string[] | undefined
@@ -229,18 +242,22 @@ export function applyMarkdownImport(data: MarkdownImportData): void {
     } catch { /* keep existing history */ }
   }
 
-  window.dispatchEvent(new Event('cashcounter_config_changed'))
-  window.dispatchEvent(new Event('cashcounter_data_changed'))
+  if (data.cash) {
+    window.dispatchEvent(new Event('cashcounter_config_changed'))
+    window.dispatchEvent(new Event('cashcounter_data_changed'))
+  }
   window.dispatchEvent(new CustomEvent('backup_imported', {
     detail: {
-      cashCounter: {
-        config: { currency: data.currency, targetAmount: data.targetAmount },
-        data: {
-          anonymous: data.anonymous,
-          namedCounts: data.namedCounts,
-          currency: data.currency,
-        },
-      },
+      cashCounter: data.cash
+        ? {
+            config: { currency: data.cash.currency, targetAmount: data.cash.targetAmount },
+            data: {
+              anonymous: data.cash.anonymous,
+              namedCounts: data.cash.namedCounts,
+              currency: data.cash.currency,
+            },
+          }
+        : undefined,
       donationTracker: data.logs
         ? { logs: data.logs, donationTypes: mergedTypes ?? null, nameHistory: mergedHistory ?? [] }
         : undefined,

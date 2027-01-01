@@ -172,6 +172,8 @@
     "pasteTitle": "Import from Pasted Text",
     "pasteHint": "Paste the exported markdown (cash counter, or counter + roster) or a backup JSON.",
     "pastePlaceholder": "## 🧮 Cash Counter — ...",
-    "pasteConfirm": "Import"
+    "pasteConfirm": "Import",
+    "markdownRosterOnly": "Roster only (no cash count)",
+    "markdownRosterOnlyWarning": "This will replace your current Donation Tracker records with the pasted contents. Cash Counter data stays untouched."
   }
 }
