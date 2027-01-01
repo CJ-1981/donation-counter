@@ -637,14 +637,19 @@ export default function DonationTrackerPage() {
       skipDropdownOpenRef.current = false
       return
     }
-    if (query === '' || query === '__anonymous__' || query === t('tracker.anonymousRaw')) {
-      // Hide automatically when cleared. User can bring up history via arrow keys.
+    if (query === '') {
+      // Empty name: show recent-name history while the field is focused, so it
+      // pops up when the field is auto-focused after an entry is submitted.
+      const nameFocused = document.activeElement?.id === 'memberNameInput'
+      setShowDropdown(nameFocused && nameHistory.length > 0)
+      if (nameFocused) setFocusedSearchIndex(-1)
+    } else if (query === '__anonymous__' || query === t('tracker.anonymousRaw')) {
       setShowDropdown(false)
     } else if (searchResults.length > 0 && isUnlocked) {
       setShowDropdown(true)
       setFocusedSearchIndex(-1)
     }
-  }, [query, isUnlocked, searchResults, t])
+  }, [query, isUnlocked, searchResults, nameHistory, t])
 
   useEffect(() => {
     if (showDropdown && focusedSearchIndex >= 0) {
@@ -1379,6 +1384,12 @@ export default function DonationTrackerPage() {
                     setShowDropdown(true)
                   }}
                   onKeyDown={handleSearchKeydown}
+                  onFocus={() => {
+                    if (!nameInput.trim() && nameHistory.length > 0) {
+                      setShowDropdown(true)
+                      setFocusedSearchIndex(-1)
+                    }
+                  }}
                   onBlur={() => setShowDropdown(false)}
                   placeholder={t('tracker.name')} 
                   className="flex-1 min-w-0 text-lg md:text-xl p-4 pr-2 bg-transparent outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium dark:text-slate-100"
