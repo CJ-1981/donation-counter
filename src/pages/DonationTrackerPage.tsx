@@ -391,7 +391,7 @@ export default function DonationTrackerPage() {
   }, [])
 
   // Toast State
-  const [toast, setToast] = useState<{ message: string; variant?: 'success' | 'undo'; onUndo?: () => void } | null>(null)
+  const [toast, setToast] = useState<{ message: string; variant?: 'success' | 'undo'; onUndo?: () => void; anchor?: 'name' } | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const dismissToast = useCallback(() => {
@@ -402,8 +402,8 @@ export default function DonationTrackerPage() {
     setToast(null)
   }, [])
 
-  const showToast = useCallback((message: string, options?: { variant?: 'success' | 'undo'; onUndo?: () => void; duration?: number }) => {
-    setToast({ message, variant: options?.variant ?? 'success', onUndo: options?.onUndo })
+  const showToast = useCallback((message: string, options?: { variant?: 'success' | 'undo'; onUndo?: () => void; duration?: number; anchor?: 'name' }) => {
+    setToast({ message, variant: options?.variant ?? 'success', onUndo: options?.onUndo, anchor: options?.anchor })
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     toastTimerRef.current = setTimeout(() => {
       toastTimerRef.current = null
@@ -637,19 +637,14 @@ export default function DonationTrackerPage() {
       skipDropdownOpenRef.current = false
       return
     }
-    if (query === '') {
-      // Empty name: show recent-name history while the field is focused, so it
-      // pops up when the field is auto-focused after an entry is submitted.
-      const nameFocused = document.activeElement?.id === 'memberNameInput'
-      setShowDropdown(nameFocused && nameHistory.length > 0)
-      if (nameFocused) setFocusedSearchIndex(-1)
-    } else if (query === '__anonymous__' || query === t('tracker.anonymousRaw')) {
+    if (query === '' || query === '__anonymous__' || query === t('tracker.anonymousRaw')) {
+      // Hide automatically when cleared. User can bring up history via arrow keys.
       setShowDropdown(false)
     } else if (searchResults.length > 0 && isUnlocked) {
       setShowDropdown(true)
       setFocusedSearchIndex(-1)
     }
-  }, [query, isUnlocked, searchResults, nameHistory, t])
+  }, [query, isUnlocked, searchResults, t])
 
   useEffect(() => {
     if (showDropdown && focusedSearchIndex >= 0) {
@@ -810,7 +805,7 @@ export default function DonationTrackerPage() {
       : formatAmount(amountVal)
     showToast(
       editingId ? `${t('tracker.updatedPrefix', 'Updated')}: ${displayName} • ${displayType} • ${displayAmount}` : `${displayName} • ${displayType} • ${displayAmount}`,
-      { onUndo: handleUndo, duration: 7000 }
+      { onUndo: handleUndo, duration: 7000, anchor: 'name' }
     )
 
     // Focus name input for continuous rapid entry
@@ -1116,6 +1111,48 @@ export default function DonationTrackerPage() {
     return { typeSums: sums, totalAmount: total, otherCurrencyCount: otherCount }
   }, [logs, donationTypes, mainCurrencyCode])
 
+  // Entry toast anchors over the name field (where focus lands after submit);
+  // other toasts (delete/undo) stay fixed at the top.
+  const toastBanner = toast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`${toast.anchor === 'name' ? 'absolute bottom-full inset-x-0 mb-2' : 'fixed top-[calc(5rem+env(safe-area-inset-top))] inset-x-4 mx-auto max-w-md'} z-[300] text-white pl-4 pr-1 py-1.5 rounded-xl shadow-lg text-sm font-medium animate-fade-in-out flex items-center gap-2 ${
+            toast.variant === 'undo' ? 'bg-orange-600' : 'bg-emerald-600'
+          }`}
+        >
+          {toast.variant === 'undo' ? (
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4"/>
+            </svg>
+          ) : (
+            <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
+          )}
+          <span className="flex-1 min-w-0 break-words">{toast.message}</span>
+          {toast.onUndo && (
+            <button
+              type="button"
+              onClick={toast.onUndo}
+              className={`min-h-[44px] px-3 inline-flex items-center justify-center rounded-lg font-bold underline underline-offset-2 transition shrink-0 ${
+                toast.variant === 'undo' ? 'hover:bg-orange-700/80' : 'hover:bg-emerald-700/80'
+              }`}
+            >
+              {t('tracker.undo', 'Undo')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={dismissToast}
+            aria-label={t('common.close', 'Dismiss')}
+            className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg transition shrink-0 ${
+              toast.variant === 'undo' ? 'hover:bg-orange-700/80' : 'hover:bg-emerald-700/80'
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+  ) : null
+
   return (
     <>
     <main className="flex-grow max-w-6xl w-full mx-auto p-3 sm:p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 scalable-content">
@@ -1290,6 +1327,7 @@ export default function DonationTrackerPage() {
 
             {/* NAME INPUT */}
             <div className="relative" ref={searchDropdownRef}>
+              {toast?.anchor === 'name' && toastBanner}
               <div className="flex flex-wrap items-center gap-2 mb-1">
                 <label htmlFor="memberNameInput" className="flex items-center gap-1.5 text-lg font-bold text-slate-700 dark:text-slate-300">
                   <span>{t('tracker.name')}</span>
@@ -1341,12 +1379,6 @@ export default function DonationTrackerPage() {
                     setShowDropdown(true)
                   }}
                   onKeyDown={handleSearchKeydown}
-                  onFocus={() => {
-                    if (!nameInput.trim() && nameHistory.length > 0) {
-                      setShowDropdown(true)
-                      setFocusedSearchIndex(-1)
-                    }
-                  }}
                   onBlur={() => setShowDropdown(false)}
                   placeholder={t('tracker.name')} 
                   className="flex-1 min-w-0 text-lg md:text-xl p-4 pr-2 bg-transparent outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium dark:text-slate-100"
@@ -1768,45 +1800,7 @@ export default function DonationTrackerPage() {
     </main>
 
       {/* TOAST AND MODALS */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed top-[calc(5rem+env(safe-area-inset-top))] inset-x-4 mx-auto max-w-md z-[300] text-white pl-4 pr-1 py-1.5 rounded-xl shadow-lg text-sm font-medium animate-fade-in-out flex items-center gap-2 ${
-            toast.variant === 'undo' ? 'bg-orange-600' : 'bg-emerald-600'
-          }`}
-        >
-          {toast.variant === 'undo' ? (
-            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4"/>
-            </svg>
-          ) : (
-            <svg className="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"/></svg>
-          )}
-          <span className="flex-1 min-w-0 break-words">{toast.message}</span>
-          {toast.onUndo && (
-            <button
-              type="button"
-              onClick={toast.onUndo}
-              className={`min-h-[44px] px-3 inline-flex items-center justify-center rounded-lg font-bold underline underline-offset-2 transition shrink-0 ${
-                toast.variant === 'undo' ? 'hover:bg-orange-700/80' : 'hover:bg-emerald-700/80'
-              }`}
-            >
-              {t('tracker.undo', 'Undo')}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={dismissToast}
-            aria-label={t('common.close', 'Dismiss')}
-            className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg transition shrink-0 ${
-              toast.variant === 'undo' ? 'hover:bg-orange-700/80' : 'hover:bg-emerald-700/80'
-            }`}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
-        </div>
-      )}
+      {toast?.anchor !== 'name' && toastBanner}
 
       {/* Key Modal */}
       {showKeyModal && (
