@@ -446,7 +446,7 @@ export default function DonationTrackerPage() {
     setUndoStack(next)
     logsRef.current = last
     setLogs(last)
-    showToast(undoMessage, { variant: 'undo', duration: 4000 })
+    showToast(undoMessage, { variant: 'undo', duration: 4000, anchor: 'name' })
   }, [showToast, t, i18n.language])
 
   useEffect(() => {
@@ -1116,8 +1116,8 @@ export default function DonationTrackerPage() {
     return { typeSums: sums, totalAmount: total, otherCurrencyCount: otherCount }
   }, [logs, donationTypes, mainCurrencyCode])
 
-  // Entry toast anchors over the name field (where focus lands after submit);
-  // other toasts (delete/undo) stay fixed at the top.
+  // Entry and undo toasts anchor over the name field (where focus lands
+  // after submit); delete/clear toasts stay fixed at the top.
   const toastBanner = toast ? (
         <div
           role="status"
