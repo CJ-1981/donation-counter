@@ -152,7 +152,9 @@
     "rosterWipe": "Wipe roster",
     "rosterWipeDesc": "Removes the saved key, temporary roster entries and recent names, and locks autocomplete. Donation records are kept.",
     "rosterWipeConfirm": "Wipe the roster data?",
-    "rosterWiped": "Wiped."
+    "rosterWiped": "Wiped.",
+    "familySelectHint": "Select a family",
+    "familySelectedConfirm": "Record with selected family"
   },
   "backup": {
     "title": "Backup Export / Import",

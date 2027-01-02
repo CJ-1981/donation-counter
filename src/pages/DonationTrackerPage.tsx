@@ -445,6 +445,7 @@ export default function DonationTrackerPage() {
     step: 'choose' | 'family'
   } | null>(null)
   const [familyQuery, setFamilyQuery] = useState('')
+  const [selectedFamilyKey, setSelectedFamilyKey] = useState<string | null>(null)
 
   // Undo Stack State (in-memory only)
   const logsRef = useRef<LogEntry[]>(logs)
@@ -1048,6 +1049,7 @@ export default function DonationTrackerPage() {
     // Unknown name: ask once per name per session (design §5). The
     // entered amount/type stay in `pending` until a choice is made.
     setFamilyQuery('')
+    setSelectedFamilyKey(null)
     setNewNameDialog({ pending, step: 'choose' })
   }
 
@@ -2203,7 +2205,7 @@ export default function DonationTrackerPage() {
                   type="text"
                   autoFocus
                   value={familyQuery}
-                  onChange={e => setFamilyQuery(e.target.value)}
+                  onChange={e => { setFamilyQuery(e.target.value); setSelectedFamilyKey(null) }}
                   placeholder={t('tracker.familySearchPlaceholder')}
                   aria-label={t('tracker.familySearchPlaceholder')}
                   className="w-full p-3 border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:ring-4 focus:ring-violet-500/20 focus:border-violet-600 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
@@ -2214,39 +2216,54 @@ export default function DonationTrackerPage() {
                       {t('tracker.familySearchEmpty')}
                     </li>
                   ) : (
-                    familySearchHits.map(hit => (
+                    familySearchHits.map(hit => {
+                      const selected = selectedFamilyKey === hit.entry.key
+                      return (
                       <li key={hit.entry.key}>
                         <button
                           type="button"
-                          onClick={() => {
-                            const personId = newTempPersonId()
-                            const familyId = hit.entry.ids.familyId
-                            resolveNewName(
-                              { ids: { personId, ...(familyId ? { familyId } : {}), isNewPerson: true }, recordOnly: false },
-                              {
-                                personId,
-                                name: newNameDialog.pending.baseName,
-                                familyId: familyId ?? null,
-                                familyLabel: hit.entry.representativeName,
-                                createdAt: new Date().toISOString(),
-                              }
-                            )
-                          }}
-                          className="w-full min-h-[52px] px-4 py-2.5 text-left hover:bg-violet-50 dark:hover:bg-violet-900/40 active:bg-violet-100 dark:active:bg-violet-900/60 transition-colors"
+                          aria-pressed={selected}
+                          onClick={() => setSelectedFamilyKey(hit.entry.key)}
+                          className={`w-full min-h-[52px] px-4 py-2.5 text-left transition-colors ${selected ? 'bg-violet-600 text-white' : 'hover:bg-violet-50 dark:hover:bg-violet-900/40 active:bg-violet-100 dark:active:bg-violet-900/60'}`}
                         >
-                          <span className="block truncate text-base font-semibold text-slate-800 dark:text-slate-200">
-                            {renderHitMatches(hit)}
+                          <span className={`flex items-center gap-2 truncate text-base font-semibold ${selected ? 'text-white' : 'text-slate-800 dark:text-slate-200'}`}>
+                            <span className="truncate">{renderHitMatches(hit)}</span>
+                            {selected && <span aria-hidden="true" className="shrink-0 text-lg leading-none">✓</span>}
                           </span>
                           {hit.entry.memberNames && hit.entry.memberNames.length > 0 && (
-                            <span className="block truncate text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                            <span className={`block truncate text-xs sm:text-sm ${selected ? 'text-violet-100' : 'text-slate-500 dark:text-slate-400'}`}>
                               {hit.entry.memberNames.join(', ')}
                             </span>
                           )}
                         </button>
                       </li>
-                    ))
+                      )
+                    })
                   )}
                 </ul>
+                <button
+                  type="button"
+                  disabled={!selectedFamilyKey}
+                  onClick={() => {
+                    const hit = familySearchHits.find(h => h.entry.key === selectedFamilyKey)
+                    if (!hit) return
+                    const personId = newTempPersonId()
+                    const familyId = hit.entry.ids.familyId
+                    resolveNewName(
+                      { ids: { personId, ...(familyId ? { familyId } : {}), isNewPerson: true }, recordOnly: false },
+                      {
+                        personId,
+                        name: newNameDialog.pending.baseName,
+                        familyId: familyId ?? null,
+                        familyLabel: hit.entry.representativeName,
+                        createdAt: new Date().toISOString(),
+                      }
+                    )
+                  }}
+                  className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 active:scale-[0.98] font-bold text-white text-base transition-all disabled:opacity-40 disabled:active:scale-100"
+                >
+                  {selectedFamilyKey ? t('tracker.familySelectedConfirm') : t('tracker.familySelectHint')}
+                </button>
                 <div className="flex gap-2">
                   <button
                     type="button"

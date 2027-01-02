@@ -152,7 +152,9 @@
     "rosterWipe": "명단 파기",
     "rosterWipeDesc": "저장된 키, 임시 명단, 최근 이름을 삭제하고 자동완성을 잠급니다. 헌금 기록은 삭제되지 않습니다.",
     "rosterWipeConfirm": "정말 파기할까요?",
-    "rosterWiped": "파기되었습니다."
+    "rosterWiped": "파기되었습니다.",
+    "familySelectHint": "가족을 선택하세요",
+    "familySelectedConfirm": "선택한 가족으로 기록"
   },
   "backup": {
     "title": "백업 내보내기 / 불러오기",
