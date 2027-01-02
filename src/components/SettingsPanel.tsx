@@ -1,7 +1,15 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getCurrencySymbol } from '../config/currencyDenominations'
 import { useFontSize } from '../contexts/FontSizeContext'
 import { BackupSyncSection } from './BackupSyncSection'
+import {
+  isKeyCacheEnabled,
+  loadRosterInfo,
+  setKeyCacheEnabled,
+  wipeRosterData,
+  type RosterInfo,
+} from '../utils/roster'
 
 export interface SettingsPanelProps {
   currency: string
@@ -68,9 +76,130 @@ export function SettingsPanel({ currency, targetAmount, onTargetAmountChange }: 
         {/* Backup / Cloud Drive Export & Import */}
         <BackupSyncSection />
 
+        {/* Roster (autocomplete) on shared devices */}
+        <RosterSettingsSection />
+
         {/* Data retention notice */}
         <p className="mt-4 text-xs text-slate-600 dark:text-slate-400">
           {t('common.autoClearNote', 'Counts and logs are stored locally in your browser and automatically cleared after 24 hours.')}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function RosterSettingsSection() {
+  const { t } = useTranslation()
+  const [info, setInfo] = useState<RosterInfo | null>(() => loadRosterInfo())
+  const [keyCache, setKeyCache] = useState<boolean>(() => isKeyCacheEnabled())
+  const [confirmingWipe, setConfirmingWipe] = useState(false)
+  const [wiped, setWiped] = useState(false)
+
+  useEffect(() => {
+    const refresh = () => {
+      setInfo(loadRosterInfo())
+      setKeyCache(isKeyCacheEnabled())
+    }
+    window.addEventListener('roster_info_changed', refresh)
+    window.addEventListener('roster_wiped', refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener('roster_info_changed', refresh)
+      window.removeEventListener('roster_wiped', refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
+
+  const infoText =
+    info === null
+      ? t('tracker.rosterInfoNone')
+      : info.kind === 'legacy'
+        ? t('tracker.rosterInfoLegacy', { count: info.memberCount })
+        : info.rosterVersion
+          ? t('tracker.rosterInfoV2', {
+              version: info.rosterVersion,
+              people: info.peopleCount,
+              families: info.familyCount,
+            })
+          : t('tracker.rosterInfoV2NoVersion', {
+              people: info.peopleCount,
+              families: info.familyCount,
+            })
+
+  return (
+    <div className="mt-4">
+      <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+        {t('tracker.rosterSettingsTitle')}
+      </label>
+      <p className="text-sm text-slate-600 dark:text-slate-400">{infoText}</p>
+
+      <div className="mt-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+            {t('tracker.keyCacheLabel')}
+          </span>
+          <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {t('tracker.keyCacheDesc')}
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={keyCache}
+          aria-label={t('tracker.keyCacheLabel')}
+          onClick={() => {
+            const next = !keyCache
+            setKeyCacheEnabled(next)
+            setKeyCache(next)
+          }}
+          className={`shrink-0 min-w-[52px] min-h-[44px] px-1.5 rounded-full transition-colors flex items-center ${
+            keyCache ? 'bg-violet-600 justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
+          }`}
+        >
+          <span className="w-6 h-6 rounded-full bg-white shadow" />
+        </button>
+      </div>
+
+      <div className="mt-3">
+        {confirmingWipe ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-rose-700 dark:text-rose-300">
+              {t('tracker.rosterWipeConfirm')}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                wipeRosterData()
+                setConfirmingWipe(false)
+                setWiped(true)
+                setInfo(null)
+              }}
+              className="min-h-[44px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 font-bold text-white text-sm transition"
+            >
+              {t('tracker.rosterWipe')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingWipe(false)}
+              className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 font-bold text-slate-700 dark:text-slate-300 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+            >
+              {t('tracker.cancel')}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setWiped(false)
+              setConfirmingWipe(true)
+            }}
+            className="min-h-[44px] px-4 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 font-bold text-sm transition"
+          >
+            {t('tracker.rosterWipe')}
+          </button>
+        )}
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+          {wiped ? t('tracker.rosterWiped') : t('tracker.rosterWipeDesc')}
         </p>
       </div>
     </div>

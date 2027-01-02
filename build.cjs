@@ -31,15 +31,40 @@ function main() {
     let members;
     try {
         members = JSON.parse(membersJson);
-        if (!Array.isArray(members) || members.length === 0) {
-            throw new Error('MEMBERS must be a non-empty JSON array');
-        }
     } catch (e) {
-        console.error('ERROR: Invalid MEMBERS format. Must be a valid JSON array string.');
+        console.error('ERROR: Invalid MEMBERS format. Must be valid JSON: a legacy name array or a v2 roster object.');
         process.exit(1);
     }
 
-    console.log('[build] Found ' + members.length + ' member(s) to encrypt.');
+    // Legacy: non-empty array of names. v2 roster object (design §3.1):
+    // { v: 2, generatedAt, rosterVersion, people[], families[] }.
+    // Only counts are logged, never names.
+    if (Array.isArray(members)) {
+        if (members.length === 0 || !members.every(name => typeof name === 'string')) {
+            console.error('ERROR: Legacy MEMBERS must be a non-empty JSON array of name strings.');
+            process.exit(1);
+        }
+        console.log('[build] Found ' + members.length + ' member(s) to encrypt (legacy roster).');
+    } else if (members && typeof members === 'object' && members.v === 2) {
+        if (!Array.isArray(members.people) || !Array.isArray(members.families)) {
+            console.error('ERROR: v2 roster MEMBERS must have people and families arrays.');
+            process.exit(1);
+        }
+        if (members.people.length + members.families.length === 0) {
+            console.error('ERROR: v2 roster MEMBERS has no people or families.');
+            process.exit(1);
+        }
+        console.log(
+            '[build] Found v2 roster to encrypt: ' +
+            members.people.length + ' people, ' +
+            members.families.length + ' families' +
+            (typeof members.rosterVersion === 'string' ? ', rosterVersion ' + members.rosterVersion : '') +
+            '.'
+        );
+    } else {
+        console.error('ERROR: Invalid MEMBERS format. Must be a legacy name array or a v2 roster object (v: 2).');
+        process.exit(1);
+    }
 
     const jsonString = JSON.stringify(members);
     const encrypted = encryptMembers(jsonString, memberKey);

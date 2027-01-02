@@ -72,13 +72,30 @@ function parseNamesInput(input) {
 function processMembers(existingJson, namesInput) {
     let existing = [];
     if (existingJson && existingJson.trim()) {
+        let parsed;
         try {
-            const parsed = JSON.parse(existingJson);
-            if (Array.isArray(parsed)) {
-                existing = parsed;
-            }
+            parsed = JSON.parse(existingJson);
         } catch (e) {
-            console.warn('Warning: existing MEMBERS secret is not a valid JSON array. Starting with an empty list.');
+            console.warn('Warning: existing MEMBERS secret is not valid JSON. Starting with an empty list.');
+        }
+        if (Array.isArray(parsed)) {
+            existing = parsed;
+        } else if (parsed && typeof parsed === 'object') {
+            // v2 roster object: names are managed in the dashboard roster
+            // now. Fail loudly instead of overwriting the secret with a
+            // name-only array.
+            if (parsed.v === 2) {
+                throw new Error(
+                    'Existing MEMBERS secret is a v2 roster object. ' +
+                    'add_members only works with the legacy name array; ' +
+                    'update the roster in the dashboard and re-export it instead. ' +
+                    'No changes were made.'
+                );
+            }
+            throw new Error(
+                'Existing MEMBERS secret is a JSON object, not a legacy name array. ' +
+                'Refusing to overwrite it. No changes were made.'
+            );
         }
     }
 
@@ -125,7 +142,13 @@ if (require.main === module) {
     const existingJson = process.env.EXISTING_MEMBERS || '[]';
     const namesInput = readNamesInput();
 
-    const result = processMembers(existingJson, namesInput);
+    let result;
+    try {
+        result = processMembers(existingJson, namesInput);
+    } catch (e) {
+        console.error('[add-members] ERROR: ' + e.message);
+        process.exit(1);
+    }
 
     console.log(`[add-members] Added ${result.addedCount} new member(s)`);
     console.log(`[add-members] Total member count is now ${result.updatedMembers.length}`);

@@ -3,6 +3,24 @@ import { useTranslation } from 'react-i18next'
 import { CURRENCY_DENOMINATIONS, getSupportedCurrencies } from '../config/currencyDenominations'
 import { getLocalDateString, isCacheExpired } from '../utils/cacheExpiry'
 import { buildCashCounterMarkdown, loadCashCounterExportData } from '../utils/cashCounterExport'
+import {
+  buildExactMatchIndex,
+  buildRosterEntries,
+  getChosung,
+  isKeyCacheEnabled,
+  loadTempPeople,
+  MEMBER_KEY_KEY,
+  nameKey,
+  newTempPersonId,
+  parseRosterPayload,
+  saveRosterInfo,
+  saveTempPeople,
+  searchRosterEntries,
+  type ParsedRoster,
+  type RosterEntry,
+  type RosterIds,
+  type TempPerson,
+} from '../utils/roster'
 
 interface LogEntry {
   id: string
@@ -10,25 +28,16 @@ interface LogEntry {
   amount: number
   type: string
   currency?: string
+  // Roster link, present only when the donor was picked from the roster,
+  // exact-matched an alias, or created as a temp person in the new-name
+  // dialog. Markdown/CSV exports intentionally omit these.
+  personId?: string
+  familyId?: string
+  isNewPerson?: boolean
 }
 
 const DEFAULT_TYPES_KEYS = ['tracker.sunday', 'tracker.tithe', 'tracker.thanksgiving', 'tracker.missions', 'tracker.special', 'tracker.sundaySchool']
 const MAX_UNDO = 20
-
-// KOREAN CHOSUNG (INITIAL CONSONANT) EXTRACTION
-function getChosung(str: string) {
-  const CHOSUNG_LIST = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ']
-  let result = ''
-  for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i) - 44032
-    if (code > -1 && code < 11172) {
-      result += CHOSUNG_LIST[Math.floor(code / 588)]
-    } else {
-      result += str.charAt(i)
-    }
-  }
-  return result
-}
 
 // New-donor marker appended to log names. Editing an entry loads the name
 // with the marker still attached, so strip it (repeatedly, to heal entries
@@ -57,8 +66,21 @@ export default function DonationTrackerPage() {
 
   const formatAmount = (val: number) => val.toLocaleString(i18n.language === 'ko' ? 'ko-KR' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-  // Setup state
+  // Setup state. `members` is the legacy name list (plus names added this
+  // session); `roster` is the parsed payload, legacy array or v2
+  // people/families. Temp people come from the new-name dialog and are
+  // persisted separately from the encrypted roster.
   const [members, setMembers] = useState<string[]>([])
+  const [roster, setRoster] = useState<ParsedRoster | null>(null)
+  const [tempPeople, setTempPeople] = useState<TempPerson[]>(() => loadTempPeople())
+  // IDs pinned by picking a roster entry; cleared when the name is edited.
+  const [pinnedSelection, setPinnedSelection] = useState<{ displayName: string; ids: RosterIds } | null>(null)
+  // New-name dialog choices, asked once per name per session (by nameKey).
+  const newNameChoicesRef = useRef(new Map<string, { ids: RosterIds; recordOnly: boolean }>())
+  // Names recorded this session without a roster entry, so the 신규성도
+  // suffix and dialog only happen on first occurrence (previously they
+  // were appended to `members`, which had the same effect).
+  const sessionRecordedNamesRef = useRef(new Set<string>())
   
   const [donationTypes, setDonationTypes] = useState<string[]>(() => {
     try {
@@ -90,6 +112,7 @@ export default function DonationTrackerPage() {
           : DEFAULT_TYPES_KEYS
       )
       setNameHistory(snapshot.donationTracker.nameHistory ?? [])
+      setPinnedSelection(null)
       setUndoStack([])
       undoStackRef.current = []
       setEditingId(null)
@@ -277,7 +300,7 @@ export default function DonationTrackerPage() {
 
   const PLACEHOLDER = '__ENCRYPTED_MEMBERS_PLACEHOLDER__'
 
-  const decryptMembersPayload = async (encrypted: string, passphrase: string): Promise<string[] | null> => {
+  const decryptMembersPayload = async (encrypted: string, passphrase: string): Promise<ParsedRoster | null> => {
     const parts = encrypted.split(':')
     if (parts.length !== 5 || parts[0] !== 'v1') return null
     const iterations = Number(parts[1])
@@ -309,15 +332,29 @@ export default function DonationTrackerPage() {
       data
     )
     const parsed = JSON.parse(new TextDecoder().decode(decrypted))
-    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(item => typeof item === 'string')) {
-      return parsed
-    }
-    return null
+    // Legacy string array or v2 people/families object (design §3.3).
+    return parseRosterPayload(parsed)
   }
+
+  const applyUnlockedRoster = useCallback((parsed: ParsedRoster) => {
+    setRoster(parsed)
+    if (parsed.kind === 'legacy') {
+      // Temp people stay searchable in legacy mode by joining the name
+      // list; their tmp IDs link via the exact-match index.
+      const tempNames = loadTempPeople().map(temp => temp.name)
+      setMembers([...parsed.members, ...tempNames.filter(name => !parsed.members.includes(name))])
+    }
+    setIsUnlocked(true)
+    saveRosterInfo(parsed)
+  }, [])
 
   // Auto-unlock from cached key (PWA / returning user)
   useEffect(() => {
-    const cachedKey = localStorage.getItem('church_member_key')
+    if (!isKeyCacheEnabled()) {
+      localStorage.removeItem(MEMBER_KEY_KEY)
+      return
+    }
+    const cachedKey = localStorage.getItem(MEMBER_KEY_KEY)
     // SECURITY NOTE: Cached key from previous session. Kept in localStorage for local device convenience.
     if (!cachedKey) return
     // @ts-expect-error window extension
@@ -329,25 +366,44 @@ export default function DonationTrackerPage() {
       .then(parsed => {
         if (cancelled) return
         if (parsed) {
-          setMembers(parsed)
-          setIsUnlocked(true)
+          applyUnlockedRoster(parsed)
         } else {
-          localStorage.removeItem('church_member_key')
+          localStorage.removeItem(MEMBER_KEY_KEY)
         }
       })
       .catch(() => {
         if (!cancelled) {
-          localStorage.removeItem('church_member_key')
+          localStorage.removeItem(MEMBER_KEY_KEY)
         }
       })
 
     return () => { cancelled = true }
-  }, [])
+  }, [applyUnlockedRoster])
   const [showDropdown, setShowDropdown] = useState(false)
   const [focusedSearchIndex, setFocusedSearchIndex] = useState(-1)
   const searchDropdownRef = useRef<HTMLDivElement>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
   const skipDropdownOpenRef = useRef(false)
+
+  // 명단 파기 from settings: lock autocomplete and drop local roster
+  // state. Donation logs are not touched.
+  useEffect(() => {
+    const handleRosterWiped = () => {
+      setRoster(null)
+      setMembers([])
+      setTempPeople([])
+      setNameHistory([])
+      setPinnedSelection(null)
+      setIsUnlocked(false)
+      setShowDropdown(false)
+      setNewNameDialog(null)
+      newNameChoicesRef.current.clear()
+      sessionRecordedNamesRef.current.clear()
+    }
+    window.addEventListener('roster_wiped', handleRosterWiped)
+    return () => window.removeEventListener('roster_wiped', handleRosterWiped)
+  }, [])
+
   
   useEffect(() => {
     if (showKeyModal && keyInputRef.current) {
@@ -374,6 +430,21 @@ export default function DonationTrackerPage() {
     onConfirm: null,
     confirmText: t('common.ok')
   })
+
+  // New-name dialog (design §5): unknown name at submission time.
+  const [newNameDialog, setNewNameDialog] = useState<{
+    pending: {
+      baseName: string
+      hadNewMemberSuffix: boolean
+      isAnonymousEntry: boolean
+      amountVal: number
+      submitType: string
+      currency: string
+      editingId: string | null
+    }
+    step: 'choose' | 'family'
+  } | null>(null)
+  const [familyQuery, setFamilyQuery] = useState('')
 
   // Undo Stack State (in-memory only)
   const logsRef = useRef<LogEntry[]>(logs)
@@ -508,7 +579,7 @@ export default function DonationTrackerPage() {
   useEffect(() => {
     const handleUndoShortcut = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
-        if (showKeyModal || modalState.isOpen) return
+        if (showKeyModal || modalState.isOpen || newNameDialog) return
         const activeEl = document.activeElement
         if (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement) {
           // Preserve native text undo while the user has typed something in the field
@@ -523,14 +594,17 @@ export default function DonationTrackerPage() {
     }
     window.addEventListener('keydown', handleUndoShortcut)
     return () => window.removeEventListener('keydown', handleUndoShortcut)
-  }, [showKeyModal, modalState.isOpen, handleUndo])
+  }, [showKeyModal, modalState.isOpen, newNameDialog, handleUndo])
 
   // Dismiss open modals on Escape (top-most modal first)
   useEffect(() => {
-    if (!showKeyModal && !modalState.isOpen) return
+    if (!showKeyModal && !modalState.isOpen && !newNameDialog) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (modalState.isOpen) {
+        if (newNameDialog) {
+          setNewNameDialog(null)
+          document.getElementById('memberNameInput')?.focus()
+        } else if (modalState.isOpen) {
           setModalState(prev => ({ ...prev, isOpen: false }))
         } else if (showKeyModal) {
           setShowKeyModal(false)
@@ -539,7 +613,7 @@ export default function DonationTrackerPage() {
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [showKeyModal, modalState.isOpen])
+  }, [showKeyModal, modalState.isOpen, newNameDialog])
 
 
 
@@ -562,11 +636,16 @@ export default function DonationTrackerPage() {
       if (!encrypted || encrypted === PLACEHOLDER) return
       const parsed = await decryptMembersPayload(encrypted, keyInput)
       if (parsed) {
-        setMembers(parsed)
-        setIsUnlocked(true)
+        applyUnlockedRoster(parsed)
         setShowKeyModal(false)
-        // SECURITY NOTE: Key is cached in localStorage for local device PWA convenience (auto-unlock on relaunch).
-        localStorage.setItem('church_member_key', keyInput)
+        // SECURITY NOTE: Key is cached in localStorage for local device PWA
+        // convenience (auto-unlock on relaunch), unless the shared-device
+        // key-cache toggle in settings is off.
+        if (isKeyCacheEnabled()) {
+          localStorage.setItem(MEMBER_KEY_KEY, keyInput)
+        } else {
+          localStorage.removeItem(MEMBER_KEY_KEY)
+        }
         setKeyInput('')
         return
       }
@@ -585,17 +664,77 @@ export default function DonationTrackerPage() {
   }
 
   const query = nameInput.trim()
-  const searchResults = useMemo(() => {
+
+  // v2 search entries (people + families + temp people) and the
+  // exact-alias-match index used to auto-link typed names.
+  const rosterEntries = useMemo(
+    () => (roster?.kind === 'v2' ? buildRosterEntries(roster, tempPeople) : []),
+    [roster, tempPeople]
+  )
+  const exactMatchIndex = useMemo(
+    () => (roster ? buildExactMatchIndex(roster, tempPeople) : null),
+    [roster, tempPeople]
+  )
+
+  interface SearchResult {
+    key: string
+    name: string
+    matches: React.ReactNode
+    context: string | null
+    type: 'history' | 'member'
+    entry: RosterEntry | null
+  }
+
+  const highlightMatch = (text: string, matchIdx: number, matchLen: number): React.ReactNode => {
+    if (matchIdx < 0 || matchLen <= 0) return <>{text}</>
+    return (
+      <>
+        {text.substring(0, matchIdx)}
+        <mark className="bg-violet-200 dark:bg-violet-800 text-violet-900 dark:text-violet-100 rounded px-0.5">
+          {text.substring(matchIdx, matchIdx + matchLen)}
+        </mark>
+        {text.substring(matchIdx + matchLen)}
+      </>
+    )
+  }
+
+  const renderHitMatches = (hit: { entry: RosterEntry; matchedAlias: string | null; matchIndex: number; matchLength: number }): React.ReactNode =>
+    hit.matchedAlias ? (
+      <>
+        {hit.entry.displayName}
+        <span className="text-slate-400 dark:text-slate-500"> ← </span>
+        {highlightMatch(hit.matchedAlias, hit.matchIndex, hit.matchLength)}
+      </>
+    ) : (
+      highlightMatch(hit.entry.displayName, hit.matchIndex, hit.matchLength)
+    )
+
+  const searchResults = useMemo((): SearchResult[] => {
     if (query === '' || query === '__anonymous__' || query === t('tracker.anonymousRaw')) {
-      return nameHistory.map(m => ({ name: m, matches: <>{m}</>, type: 'history' }))
+      return nameHistory.map(m => ({ key: `history:${m}`, name: m, matches: <>{m}</>, context: null, type: 'history' as const, entry: null }))
     }
     if (!isUnlocked) return []
 
+    if (roster?.kind === 'v2') {
+      return searchRosterEntries(rosterEntries, query).map(hit => {
+        const { entry } = hit
+        const context =
+          entry.kind === 'family'
+            ? t('tracker.familyEntryContext')
+            : entry.familyLabel
+              ? t('tracker.familyContext', { label: entry.familyLabel })
+              : null
+        const matches = renderHitMatches(hit)
+        return { key: entry.key, name: entry.displayName, matches, context, type: 'member' as const, entry }
+      })
+    }
+
+    // Legacy roster: original name-only search, unchanged.
     const queryLower = query.toLowerCase()
     const queryChosung = getChosung(queryLower)
 
     return members
-      .map((member): {name: string, matches: React.ReactNode, type: string} | null => {
+      .map((member): SearchResult | null => {
         const memberLower = member.toLowerCase()
         const memberChosung = getChosung(memberLower)
 
@@ -611,22 +750,35 @@ export default function DonationTrackerPage() {
         }
 
         if (matchIdx !== -1) {
-          const highlighted = (
-            <>
-              {member.substring(0, matchIdx)}
-              <mark className="bg-violet-200 dark:bg-violet-800 text-violet-900 dark:text-violet-100 rounded px-0.5">
-                {member.substring(matchIdx, matchIdx + matchLen)}
-              </mark>
-              {member.substring(matchIdx + matchLen)}
-            </>
-          )
-          return { name: member, matches: highlighted, type: 'member' }
+          return {
+            key: `member:${member}`,
+            name: member,
+            matches: highlightMatch(member, matchIdx, matchLen),
+            context: null,
+            type: 'member',
+            entry: null,
+          }
         }
         return null
       })
-      .filter((x): x is {name: string, matches: React.ReactNode, type: string} => x !== null)
+      .filter((x): x is SearchResult => x !== null)
       .slice(0, 50)
-  }, [query, isUnlocked, members, nameHistory, t])
+    // highlightMatch/renderHitMatches are pure render helpers recreated each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, isUnlocked, roster, rosterEntries, members, nameHistory, t])
+
+  // Picking a roster entry fills the recorded spelling (default alias)
+  // and pins its IDs; history picks carry no pin (exact match at submit
+  // may still link them).
+  const selectSearchResult = (result: SearchResult) => {
+    skipDropdownOpenRef.current = true
+    setNameInput(result.name)
+    setPinnedSelection(
+      result.entry ? { displayName: result.entry.displayName, ids: result.entry.ids } : null
+    )
+    setShowDropdown(false)
+    document.getElementById('donationAmount')?.focus()
+  }
 
   // @MX:NOTE: Synchronize derived UI state (dropdown visibility) based on query and results.
   // We intentionally omit `setShowDropdown` and `setFocusedSearchIndex` from dependencies 
@@ -690,9 +842,11 @@ export default function DonationTrackerPage() {
       // mouse). Otherwise Enter keeps the typed name, so a new donor can be
       // entered even while similar candidates are shown.
       if (showDropdown && searchResults.length > 0 && focusedSearchIndex >= 0) {
-        setNameInput(searchResults[focusedSearchIndex].name)
+        selectSearchResult(searchResults[focusedSearchIndex])
+        return
       } else if (!nameInput.trim()) {
         setNameInput('__anonymous__')
+        setPinnedSelection(null)
       } else {
         setNameInput(nameInput.trim())
       }
@@ -705,10 +859,7 @@ export default function DonationTrackerPage() {
         const targetIndex = digit === 0 ? 9 : digit - 1
         if (targetIndex < searchResults.length) {
           e.preventDefault()
-          skipDropdownOpenRef.current = true
-          setNameInput(searchResults[targetIndex].name)
-          setShowDropdown(false)
-          document.getElementById('donationAmount')?.focus()
+          selectSearchResult(searchResults[targetIndex])
         }
       }
     } else if (e.key === 'Tab') {
@@ -716,12 +867,93 @@ export default function DonationTrackerPage() {
         e.preventDefault()
         skipDropdownOpenRef.current = true
         setNameInput('__anonymous__')
+        setPinnedSelection(null)
         setShowDropdown(false)
         document.getElementById('donationAmount')?.focus()
       }
     } else if (e.key === 'Escape') {
       setShowDropdown(false)
     }
+  }
+
+  // A validated entry waiting on the new-name dialog. Amount/type are
+  // captured here so cancelling or choosing never loses them.
+  interface PendingEntry {
+    baseName: string
+    hadNewMemberSuffix: boolean
+    isAnonymousEntry: boolean
+    amountVal: number
+    submitType: string
+    currency: string
+    editingId: string | null
+  }
+
+  const commitEntry = (pending: PendingEntry, ids: RosterIds, applyNewMemberSuffix: boolean) => {
+    const { baseName, isAnonymousEntry, amountVal, submitType } = pending
+    const logName = applyNewMemberSuffix
+      ? `${baseName}${t('tracker.newMemberSuffix', ' (New Member)')}`
+      : baseName
+    const idFields = {
+      ...(ids.personId ? { personId: ids.personId } : {}),
+      ...(ids.familyId ? { familyId: ids.familyId } : {}),
+      ...(ids.isNewPerson ? { isNewPerson: true } : {}),
+    }
+
+    const snapshot = logs
+    pushUndo(snapshot)
+
+    if (pending.editingId) {
+      const updatedLog: LogEntry = {
+        id: pending.editingId,
+        name: logName,
+        amount: amountVal,
+        type: submitType,
+        currency: pending.currency,
+        ...idFields,
+      }
+      setLogs(prev => prev.map(l => l.id === pending.editingId ? updatedLog : l))
+      setEditingId(null)
+    } else {
+      const newLog: LogEntry = {
+        id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15),
+        name: logName,
+        amount: amountVal,
+        type: submitType,
+        currency: pending.currency,
+        ...idFields,
+      }
+      setLogs(prev => [...prev, newLog])
+    }
+
+    if (!isAnonymousEntry) {
+      sessionRecordedNamesRef.current.add(nameKey(baseName))
+      const updatedHistory = [baseName, ...nameHistory.filter(n => n !== baseName)].slice(0, 10)
+      setNameHistory(updatedHistory)
+      localStorage.setItem('church_name_history', JSON.stringify(updatedHistory))
+
+      if (roster?.kind !== 'v2' && !members.includes(baseName)) {
+        setMembers([...members, baseName])
+      }
+    }
+
+    setNameInput('')
+    setAmountInput('')
+    setPinnedSelection(null)
+    setSelectedCurrency(mainCurrencyCode)
+    setShowDropdown(false)
+
+    const displayName = logName === '__anonymous__' ? t('tracker.anonymousRaw') : logName
+    const displayType = getDisplayType(submitType)
+    const displayAmount = pending.currency !== mainCurrencyCode
+      ? `${formatAmount(amountVal)} ${pending.currency}`
+      : formatAmount(amountVal)
+    showToast(
+      pending.editingId ? `${t('tracker.updatedPrefix', 'Updated')}: ${displayName} • ${displayType} • ${displayAmount}` : `${displayName} • ${displayType} • ${displayAmount}`,
+      { onUndo: handleUndo, duration: 7000, anchor: 'name' }
+    )
+
+    // Focus name input for continuous rapid entry
+    document.getElementById('memberNameInput')?.focus()
   }
 
   const handleFormSubmit = (e?: React.FormEvent, customTypeOverride?: string) => {
@@ -757,69 +989,110 @@ export default function DonationTrackerPage() {
       return
     }
 
-    let logName = baseName;
-    if (!isAnonymousEntry && (hadNewMemberSuffix || !members.includes(baseName))) {
-      logName = `${baseName}${t('tracker.newMemberSuffix', ' (New Member)')}`;
+    const pending: PendingEntry = {
+      baseName,
+      hadNewMemberSuffix,
+      isAnonymousEntry,
+      amountVal,
+      submitType: finalSubmitType,
+      currency: selectedCurrency,
+      editingId,
     }
 
-    const newLog: LogEntry = {
-      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15),
-      name: logName,
-      amount: amountVal,
-      type: finalSubmitType,
-      currency: selectedCurrency
+    if (isAnonymousEntry) {
+      commitEntry(pending, {}, false)
+      return
     }
 
-    const snapshot = logs
-    pushUndo(snapshot)
+    // Locked (no roster to check against): previous behaviour exactly —
+    // suffix for names not seen this session, no IDs, no dialog.
+    if (!isUnlocked || !roster) {
+      commitEntry(pending, {}, hadNewMemberSuffix || !members.includes(baseName))
+      return
+    }
 
-    if (editingId) {
-      const updatedLog: LogEntry = {
-        id: editingId,
-        name: logName,
-        amount: amountVal,
-        type: finalSubmitType,
-        currency: selectedCurrency
+    const key = nameKey(baseName)
+    const firstThisSession = !sessionRecordedNamesRef.current.has(key)
+    // A temp person linked to an existing family never gets the suffix.
+    const suffixFor = (ids: RosterIds, firstOccurrence: boolean) =>
+      !(ids.isNewPerson && ids.familyId) && (hadNewMemberSuffix || firstOccurrence)
+
+    // Picked from the roster dropdown (or loaded from an entry being
+    // edited) and not edited since: IDs are pinned.
+    if (pinnedSelection && nameKey(pinnedSelection.displayName) === key) {
+      commitEntry(pending, pinnedSelection.ids, suffixFor(pinnedSelection.ids, false))
+      return
+    }
+
+    // Typed spelling exactly matches a representative name or alias.
+    // Aliases are globally unique, so this is a confirmed match.
+    const exact = exactMatchIndex?.get(key)
+    if (exact) {
+      commitEntry(pending, exact, suffixFor(exact, false))
+      return
+    }
+
+    // Same unknown name already decided this session: reuse the choice.
+    const priorChoice = newNameChoicesRef.current.get(key)
+    if (priorChoice) {
+      commitEntry(pending, priorChoice.ids, suffixFor(priorChoice.ids, firstThisSession))
+      return
+    }
+
+    // Plain "무명" typed by hand: record-only without asking.
+    if (baseName === t('tracker.anonymousRaw')) {
+      commitEntry(pending, {}, suffixFor({}, firstThisSession))
+      return
+    }
+
+    // Unknown name: ask once per name per session (design §5). The
+    // entered amount/type stay in `pending` until a choice is made.
+    setFamilyQuery('')
+    setNewNameDialog({ pending, step: 'choose' })
+  }
+
+  const resolveNewName = (choice: { ids: RosterIds; recordOnly: boolean }, temp?: TempPerson) => {
+    if (!newNameDialog) return
+    const { pending } = newNameDialog
+    const key = nameKey(pending.baseName)
+    newNameChoicesRef.current.set(key, choice)
+    if (temp) {
+      const nextTempPeople = [...tempPeople.filter(item => item.personId !== temp.personId), temp]
+      setTempPeople(nextTempPeople)
+      saveTempPeople(nextTempPeople)
+      if (roster?.kind === 'legacy' && !members.includes(temp.name)) {
+        setMembers([...members, temp.name])
       }
-      setLogs(prev => prev.map(l => l.id === editingId ? updatedLog : l))
-      setEditingId(null)
-    } else {
-      setLogs(prev => [...prev, newLog])
     }
-    
-    if (!isAnonymousEntry) {
-      const updatedHistory = [baseName, ...nameHistory.filter(n => n !== baseName)].slice(0, 10)
-      setNameHistory(updatedHistory)
-      localStorage.setItem('church_name_history', JSON.stringify(updatedHistory))
-      
-      if (!members.includes(baseName)) {
-        const newMembers = [...members, baseName]
-        setMembers(newMembers)
-      }
-    }
+    setNewNameDialog(null)
+    const firstThisSession = !sessionRecordedNamesRef.current.has(key)
+    const applySuffix =
+      !(choice.ids.isNewPerson && choice.ids.familyId) &&
+      (pending.hadNewMemberSuffix || firstThisSession)
+    commitEntry(pending, choice.ids, applySuffix)
+  }
 
-    setNameInput('')
-    setAmountInput('')
-    setSelectedCurrency(mainCurrencyCode)
-    setShowDropdown(false)
-
-    const displayName = logName === '__anonymous__' ? t('tracker.anonymousRaw') : logName
-    const displayType = getDisplayType(finalSubmitType)
-    const displayAmount = selectedCurrency !== mainCurrencyCode
-      ? `${formatAmount(amountVal)} ${selectedCurrency}`
-      : formatAmount(amountVal)
-    showToast(
-      editingId ? `${t('tracker.updatedPrefix', 'Updated')}: ${displayName} • ${displayType} • ${displayAmount}` : `${displayName} • ${displayType} • ${displayAmount}`,
-      { onUndo: handleUndo, duration: 7000, anchor: 'name' }
-    )
-
-    // Focus name input for continuous rapid entry
+  const cancelNewNameDialog = () => {
+    // Cancelling cancels the submission; name/amount/type inputs stay.
+    setNewNameDialog(null)
     document.getElementById('memberNameInput')?.focus()
   }
 
   const startEditRow = (log: LogEntry) => {
     setEditingId(log.id)
     setNameInput(log.name)
+    setPinnedSelection(
+      log.personId || log.familyId
+        ? {
+            displayName: stripNewMemberSuffix(log.name).baseName,
+            ids: {
+              ...(log.personId ? { personId: log.personId } : {}),
+              ...(log.familyId ? { familyId: log.familyId } : {}),
+              ...(log.isNewPerson ? { isNewPerson: true } : {}),
+            },
+          }
+        : null
+    )
     setAmountInput(String(log.amount))
     setSelectedCurrency(log.currency || mainCurrencyCode)
     if (donationTypes.includes(log.type)) {
@@ -852,6 +1125,7 @@ export default function DonationTrackerPage() {
 
   const cancelEdit = () => {
     setEditingId(null)
+    setPinnedSelection(null)
     setNameInput('')
     setAmountInput('')
     setCustomType('')
@@ -1076,6 +1350,18 @@ export default function DonationTrackerPage() {
     window.addEventListener('keydown', handleCopyShortcut)
     return () => window.removeEventListener('keydown', handleCopyShortcut)
   }, [showKeyModal, modalState.isOpen])
+
+  const familySearchHits = useMemo(() => {
+    if (!newNameDialog || newNameDialog.step !== 'family') return []
+    const familyEntries = rosterEntries.filter(entry => entry.kind === 'family')
+    const q = familyQuery.trim()
+    if (!q) {
+      return familyEntries
+        .slice(0, 50)
+        .map(entry => ({ entry, matchedAlias: null as string | null, matchIndex: -1, matchLength: 0 }))
+    }
+    return searchRosterEntries(familyEntries, q)
+  }, [newNameDialog, familyQuery, rosterEntries])
 
   const newMemberNames = Array.from(new Set(
     logs
@@ -1380,6 +1666,9 @@ export default function DonationTrackerPage() {
                   value={nameInput === '__anonymous__' ? t('tracker.anonymousRaw') : nameInput}
                   onChange={(e) => {
                     const val = e.target.value
+                    if (pinnedSelection && val !== pinnedSelection.displayName) {
+                      setPinnedSelection(null)
+                    }
                     setNameInput(val === t('tracker.anonymousRaw') ? '__anonymous__' : val)
                     setShowDropdown(true)
                   }}
@@ -1394,10 +1683,10 @@ export default function DonationTrackerPage() {
                   placeholder={t('tracker.name')} 
                   className="flex-1 min-w-0 text-lg md:text-xl p-4 pr-2 bg-transparent outline-none placeholder:text-slate-400 dark:placeholder:text-slate-500 font-medium dark:text-slate-100"
                 />
-                <button type="button" aria-label={`Clear ${t('tracker.name')}`} onClick={() => { setNameInput(''); setShowDropdown(false) }} className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg">
+                <button type="button" aria-label={`Clear ${t('tracker.name')}`} onClick={() => { setNameInput(''); setPinnedSelection(null); setShowDropdown(false) }} className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
-                <button type="button" onClick={() => { setNameInput('__anonymous__'); setShowDropdown(false); document.getElementById('donationAmount')?.focus() }} className="shrink-0 min-h-[44px] px-3 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-100 dark:bg-violet-900/40 hover:bg-violet-200 dark:hover:bg-violet-900/60 active:scale-[0.97] text-violet-800 dark:text-violet-200 text-xs font-bold transition-all inline-flex items-center gap-1.5 whitespace-nowrap touch-target">
+                <button type="button" onClick={() => { setNameInput('__anonymous__'); setPinnedSelection(null); setShowDropdown(false); document.getElementById('donationAmount')?.focus() }} className="shrink-0 min-h-[44px] px-3 py-1.5 rounded-lg border border-violet-300 dark:border-violet-700 bg-violet-100 dark:bg-violet-900/40 hover:bg-violet-200 dark:hover:bg-violet-900/60 active:scale-[0.97] text-violet-800 dark:text-violet-200 text-xs font-bold transition-all inline-flex items-center gap-1.5 whitespace-nowrap touch-target">
                   <span>{t('tracker.anonymous')}</span>
                 </button>
               </div>
@@ -1407,23 +1696,27 @@ export default function DonationTrackerPage() {
                 <ul id="name-dropdown" role="listbox" className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-h-64 overflow-y-auto z-50 divide-y divide-slate-100">
                   {searchResults.map((result, idx) => (
                     <li
-                      key={result.name}
+                      key={result.key}
                       id={`option-${idx}`}
                       role="option"
                       aria-selected={focusedSearchIndex === idx}
                       onMouseDown={(e) => {
                         e.preventDefault()
-                        skipDropdownOpenRef.current = true
-                        setNameInput(result.name)
-                        setShowDropdown(false)
-                        document.getElementById('donationAmount')?.focus()
+                        selectSearchResult(result)
                       }}
                       onMouseEnter={() => setFocusedSearchIndex(idx)}
-                      className={`px-4 py-3 cursor-pointer transition-colors flex items-center justify-between text-base md:text-lg text-slate-800 dark:text-slate-200 ${
+                      className={`px-4 py-3 cursor-pointer transition-colors flex items-center justify-between gap-2 text-base md:text-lg text-slate-800 dark:text-slate-200 ${
                         focusedSearchIndex === idx ? 'bg-violet-50 dark:bg-violet-900/40 font-bold' : 'hover:bg-slate-50 dark:hover:bg-slate-700 font-medium'
                       }`}
                     >
-                      <span>{result.matches}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate">{result.matches}</span>
+                        {result.context && (
+                          <span className="block truncate text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+                            {result.context}
+                          </span>
+                        )}
+                      </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {result.type === 'history' && (
                           <span className="text-xs text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-700/50 px-2 py-1 rounded-full">
@@ -1842,6 +2135,136 @@ export default function DonationTrackerPage() {
               <button onClick={() => setShowKeyModal(false)} className="px-5 py-3 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-600 font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">{t('tracker.cancel')}</button>
               <button onClick={handleUnlock} className="px-5 py-3 min-h-[44px] rounded-xl bg-violet-600 hover:bg-violet-700 font-bold text-white">{t('tracker.unlock')}</button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* New-name dialog: unknown name at submission (design §5) */}
+      {newNameDialog && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="new-name-dialog-title" className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200 dark:border-slate-700">
+            <div className="space-y-1">
+              <h3 id="new-name-dialog-title" className="text-xl font-extrabold text-slate-800 dark:text-slate-100 break-words">
+                {t('tracker.newNameNotInRoster', { name: newNameDialog.pending.baseName })}
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {t('tracker.newNameHint')}
+              </p>
+            </div>
+
+            {newNameDialog.step === 'choose' ? (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => resolveNewName({ ids: {}, recordOnly: true })}
+                  className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 active:scale-[0.98] font-bold text-white text-base transition-all"
+                >
+                  {t('tracker.newNameRecordOnly')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const personId = newTempPersonId()
+                    resolveNewName(
+                      { ids: { personId, isNewPerson: true }, recordOnly: false },
+                      {
+                        personId,
+                        name: newNameDialog.pending.baseName,
+                        familyId: null,
+                        familyLabel: null,
+                        createdAt: new Date().toISOString(),
+                      }
+                    )
+                  }}
+                  className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-violet-300 dark:border-violet-700 bg-violet-50 dark:bg-violet-900/30 hover:bg-violet-100 dark:hover:bg-violet-900/50 active:scale-[0.98] font-bold text-violet-800 dark:text-violet-200 text-base transition-all"
+                >
+                  {t('tracker.newNameNewPerson')}
+                </button>
+                {roster?.kind === 'v2' && (
+                  <button
+                    type="button"
+                    onClick={() => setNewNameDialog(prev => (prev ? { ...prev, step: 'family' } : prev))}
+                    className="w-full min-h-[52px] px-4 py-3 rounded-xl border-2 border-violet-300 dark:border-violet-700 bg-violet-50 dark:bg-violet-900/30 hover:bg-violet-100 dark:hover:bg-violet-900/50 active:scale-[0.98] font-bold text-violet-800 dark:text-violet-200 text-base transition-all"
+                  >
+                    {t('tracker.newNameFamilyMember')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={cancelNewNameDialog}
+                  className="w-full min-h-[44px] px-4 py-2 rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                >
+                  {t('tracker.cancel')}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  autoFocus
+                  value={familyQuery}
+                  onChange={e => setFamilyQuery(e.target.value)}
+                  placeholder={t('tracker.familySearchPlaceholder')}
+                  aria-label={t('tracker.familySearchPlaceholder')}
+                  className="w-full p-3 border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:ring-4 focus:ring-violet-500/20 focus:border-violet-600 outline-none bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                />
+                <ul className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-700">
+                  {familySearchHits.length === 0 ? (
+                    <li className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                      {t('tracker.familySearchEmpty')}
+                    </li>
+                  ) : (
+                    familySearchHits.map(hit => (
+                      <li key={hit.entry.key}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const personId = newTempPersonId()
+                            const familyId = hit.entry.ids.familyId
+                            resolveNewName(
+                              { ids: { personId, ...(familyId ? { familyId } : {}), isNewPerson: true }, recordOnly: false },
+                              {
+                                personId,
+                                name: newNameDialog.pending.baseName,
+                                familyId: familyId ?? null,
+                                familyLabel: hit.entry.representativeName,
+                                createdAt: new Date().toISOString(),
+                              }
+                            )
+                          }}
+                          className="w-full min-h-[52px] px-4 py-2.5 text-left hover:bg-violet-50 dark:hover:bg-violet-900/40 active:bg-violet-100 dark:active:bg-violet-900/60 transition-colors"
+                        >
+                          <span className="block truncate text-base font-semibold text-slate-800 dark:text-slate-200">
+                            {renderHitMatches(hit)}
+                          </span>
+                          {hit.entry.memberNames && hit.entry.memberNames.length > 0 && (
+                            <span className="block truncate text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                              {hit.entry.memberNames.join(', ')}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </ul>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewNameDialog(prev => (prev ? { ...prev, step: 'choose' } : prev))}
+                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-600 font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                  >
+                    {t('common.back')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelNewNameDialog}
+                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                  >
+                    {t('tracker.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

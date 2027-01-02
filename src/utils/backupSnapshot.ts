@@ -7,6 +7,25 @@ export interface BackupLogEntry {
   amount: number
   type: string
   currency?: string
+  // Roster link from the tracker (design §6.1); present only when set.
+  personId?: string
+  familyId?: string
+  isNewPerson?: boolean
+}
+
+// Keep only known fields, with roster IDs only when well-formed, so IDs
+// survive backup/restore without letting malformed values through.
+function normalizeBackupLogEntry(item: Record<string, unknown>): BackupLogEntry {
+  return {
+    id: item.id as string,
+    name: item.name as string,
+    amount: item.amount as number,
+    type: item.type as string,
+    ...(typeof item.currency === 'string' && item.currency ? { currency: item.currency } : {}),
+    ...(typeof item.personId === 'string' && item.personId ? { personId: item.personId } : {}),
+    ...(typeof item.familyId === 'string' && item.familyId ? { familyId: item.familyId } : {}),
+    ...(item.isNewPerson === true ? { isNewPerson: true } : {}),
+  }
 }
 
 export interface BackupCashData {
@@ -111,14 +130,16 @@ export function exportBackupSnapshot(): BackupSnapshotV1 {
     if (logsRaw) {
       const parsed = JSON.parse(logsRaw)
       if (Array.isArray(parsed)) {
-        logs = parsed.filter((item): item is BackupLogEntry => (
-          isPlainObject(item) &&
-          typeof item.id === 'string' &&
-          typeof item.name === 'string' &&
-          typeof item.amount === 'number' &&
-          Number.isFinite(item.amount) &&
-          typeof item.type === 'string'
-        ))
+        logs = parsed
+          .filter((item): item is Record<string, unknown> => (
+            isPlainObject(item) &&
+            typeof item.id === 'string' &&
+            typeof item.name === 'string' &&
+            typeof item.amount === 'number' &&
+            Number.isFinite(item.amount) &&
+            typeof item.type === 'string'
+          ))
+          .map(normalizeBackupLogEntry)
       }
     }
   } catch {
@@ -199,6 +220,9 @@ export function validateBackupSnapshot(raw: unknown): BackupSnapshotV1 | null {
     if (typeof entry.id !== 'string' || typeof entry.name !== 'string' || typeof entry.type !== 'string') return null
     if (typeof entry.amount !== 'number' || !Number.isFinite(entry.amount) || entry.amount < 0) return null
     if (entry.currency !== undefined && typeof entry.currency !== 'string') return null
+    if (entry.personId !== undefined && typeof entry.personId !== 'string') return null
+    if (entry.familyId !== undefined && typeof entry.familyId !== 'string') return null
+    if (entry.isNewPerson !== undefined && typeof entry.isNewPerson !== 'boolean') return null
   }
 
   if (donationTypes !== null && donationTypes !== undefined) {
@@ -218,7 +242,7 @@ export function validateBackupSnapshot(raw: unknown): BackupSnapshotV1 | null {
       data: validData,
     },
     donationTracker: {
-      logs: logs as BackupLogEntry[],
+      logs: (logs as Record<string, unknown>[]).map(normalizeBackupLogEntry),
       donationTypes: donationTypes ?? null,
       nameHistory,
     },

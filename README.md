@@ -27,7 +27,9 @@ Church donation tracking web app with two main features: **Cash Counter** and **
 
 ### Donation Tracker
 - Add donation entries with member name, amount, and type
-- Member name auto-suggestion (requires unlock key)
+- Member name auto-suggestion (requires unlock key), with Korean chosung search
+- Roster v2 payload (people/families/aliases from the dashboard): family context in suggestions, donor IDs in JSON export/backup, new-name dialog at submission (record as-is / new person / existing family member); legacy name-array payloads still work
+- Shared-device options in settings: key-cache toggle and roster wipe (donation records are kept)
 - Predefined donation types: Tithe, Sunday, Thanksgiving, Special, Mission, Sunday School
 - Custom donation type input
 - Per-type breakdown with percentages

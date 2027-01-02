@@ -32,7 +32,7 @@ git push origin main    # GitHub Actions automatically builds and deploys
 ```
 
 ### Required Environment Variables
-Build requires `MEMBERS` (JSON array) and `MEMBER_KEY` (AES encryption key) to be set. In production, these are GitHub Secrets.
+Build requires `MEMBERS` (legacy JSON name array, or v2 roster object `{v:2, rosterVersion, people[], families[]}` exported from the dashboard) and `MEMBER_KEY` (AES encryption key) to be set. In production, these are GitHub Secrets.
 
 ## Architecture
 
@@ -204,7 +204,7 @@ To add new donation types:
 - **Never commit unencrypted member names** to `index.html`
 - **Never commit `MEMBER_KEY`** to repository — use GitHub Secrets
 - **Test key unlock flow** before deploying — verify encrypt/decrypt works end-to-end
-- **Validate MEMBERS format** — must be valid JSON array string
+- **Validate MEMBERS format** — legacy name array or v2 roster object; `add_members` refuses to overwrite a v2 roster (update it in the dashboard instead)
 
 ## Reference Documentation
 
