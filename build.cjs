@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const crypto = require('crypto');
 const fs = require('fs');
+const zlib = require('zlib');
 const path = require('path');
 
 const PLACEHOLDER = '__ENCRYPTED_MEMBERS_PLACEHOLDER__';
@@ -28,9 +29,21 @@ function main() {
         process.exit(1);
     }
 
+    // Dashboard publish stores MEMBERS gzip+base64 ("gz1:" prefix)
+    // because plain v2 JSON exceeds GitHub's 48KB secret limit.
+    // Manual paste of plain JSON is still accepted.
+    let membersText = membersJson.trim();
+    if (membersText.startsWith('gz1:')) {
+        try {
+            membersText = zlib.gunzipSync(Buffer.from(membersText.slice(4), 'base64')).toString('utf8');
+        } catch (e) {
+            console.error('ERROR: MEMBERS gz1 payload could not be decompressed.');
+            process.exit(1);
+        }
+    }
     let members;
     try {
-        members = JSON.parse(membersJson);
+        members = JSON.parse(membersText);
     } catch (e) {
         console.error('ERROR: Invalid MEMBERS format. Must be valid JSON: a legacy name array or a v2 roster object.');
         process.exit(1);

@@ -1,5 +1,19 @@
 const fs = require('fs');
 const crypto = require('crypto');
+const zlib = require('zlib');
+
+// MEMBERS may be gzip+base64 ("gz1:" prefix, dashboard publish;
+// plain v2 JSON exceeds GitHub's 48KB secret limit).
+function decodeMembers(value) {
+    const text = String(value || '').trim();
+    if (text.startsWith('gz1:')) {
+        return zlib.gunzipSync(Buffer.from(text.slice(4), 'base64')).toString('utf8');
+    }
+    return text;
+}
+function encodeMembers(json) {
+    return 'gz1:' + zlib.gzipSync(Buffer.from(json, 'utf8'), { level: 9 }).toString('base64');
+}
 
 const OPENING_QUOTES = new Set(['"', "'", '“', '„', '‟', '‘', '‚', '‛']);
 const CLOSING_QUOTES = new Set(['"', "'", '”', '„', '‟', '’', '‚', '‛']);
@@ -79,7 +93,7 @@ function processMembers(existingJson, namesInput) {
     let parsed = null;
     if (existingJson && existingJson.trim()) {
         try {
-            parsed = JSON.parse(existingJson);
+            parsed = JSON.parse(decodeMembers(existingJson));
         } catch (e) {
             console.warn('Warning: existing MEMBERS secret is not valid JSON. Starting with an empty list.');
         }
@@ -124,7 +138,7 @@ function processMembers(existingJson, namesInput) {
         if (addedNames.length > 0) roster.generatedAt = new Date().toISOString();
         return {
             updatedMembers: roster.people,
-            updatedJson: JSON.stringify(roster),
+            updatedJson: encodeMembers(JSON.stringify(roster)),
             addedNames,
             addedCount: addedNames.length,
             totalCount: roster.people.length + roster.families.length,
@@ -145,7 +159,7 @@ function processMembers(existingJson, namesInput) {
     existing.sort((a, b) => a.localeCompare(b, 'ko'));
     return {
         updatedMembers: existing,
-        updatedJson: JSON.stringify(existing),
+        updatedJson: encodeMembers(JSON.stringify(existing)),
         addedNames,
         addedCount: addedNames.length,
         totalCount: existing.length,
