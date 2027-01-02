@@ -1,4 +1,5 @@
 const fs = require('fs');
+const crypto = require('crypto');
 
 const OPENING_QUOTES = new Set(['"', "'", '“', '„', '‟', '‘', '‚', '‛']);
 const CLOSING_QUOTES = new Set(['"', "'", '”', '„', '‟', '’', '‚', '‛']);
@@ -69,41 +70,71 @@ function parseNamesInput(input) {
         .filter(n => n.length > 0);
 }
 
+function nameKey(name) {
+    return String(name).replace(/[\s,]+/g, '').toLowerCase();
+}
+
 function processMembers(existingJson, namesInput) {
-    let existing = [];
+    const newNames = parseNamesInput(namesInput);
+    let parsed = null;
     if (existingJson && existingJson.trim()) {
-        let parsed;
         try {
             parsed = JSON.parse(existingJson);
         } catch (e) {
             console.warn('Warning: existing MEMBERS secret is not valid JSON. Starting with an empty list.');
         }
-        if (Array.isArray(parsed)) {
-            existing = parsed;
-        } else if (parsed && typeof parsed === 'object') {
-            // v2 roster object: names are managed in the dashboard roster
-            // now. Fail loudly instead of overwriting the secret with a
-            // name-only array.
-            if (parsed.v === 2) {
-                throw new Error(
-                    'Existing MEMBERS secret is a v2 roster object. ' +
-                    'add_members only works with the legacy name array; ' +
-                    'update the roster in the dashboard and re-export it instead. ' +
-                    'No changes were made.'
-                );
-            }
+    }
+
+    // v2 roster object exported from the dashboard: append unknown names
+    // as temporary people (tmp- ids). The dashboard issues a real P-ID
+    // when such a name is confirmed there; a later dashboard re-export
+    // replaces this secret, so also add the person in the dashboard
+    // roster or the temporary entry disappears on the next export.
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (parsed.v !== 2 || !Array.isArray(parsed.people) || !Array.isArray(parsed.families)) {
             throw new Error(
-                'Existing MEMBERS secret is a JSON object, not a legacy name array. ' +
+                'Existing MEMBERS secret is a JSON object, not a legacy name array or v2 roster. ' +
                 'Refusing to overwrite it. No changes were made.'
             );
         }
+        const roster = JSON.parse(JSON.stringify(parsed));
+        const known = new Set();
+        for (const person of roster.people) {
+            if (person && typeof person.name === 'string') known.add(nameKey(person.name));
+            for (const alias of (person && person.aliases) || []) known.add(nameKey(alias));
+        }
+        for (const family of roster.families) {
+            if (family && typeof family.label === 'string') known.add(nameKey(family.label));
+            for (const alias of (family && family.aliases) || []) known.add(nameKey(alias));
+            for (const member of (family && family.memberNames) || []) known.add(nameKey(member));
+        }
+        const addedNames = [];
+        for (const name of newNames) {
+            if (known.has(nameKey(name))) continue;
+            known.add(nameKey(name));
+            roster.people.push({
+                personId: 'tmp-' + crypto.randomUUID(),
+                name,
+                familyId: null,
+                familyLabel: null,
+                aliases: [name],
+            });
+            addedNames.push(name);
+        }
+        if (addedNames.length > 0) roster.generatedAt = new Date().toISOString();
+        return {
+            updatedMembers: roster.people,
+            updatedJson: JSON.stringify(roster),
+            addedNames,
+            addedCount: addedNames.length,
+            totalCount: roster.people.length + roster.families.length,
+            format: 'v2',
+        };
     }
 
-    const newNames = parseNamesInput(namesInput);
-
+    let existing = Array.isArray(parsed) ? parsed : [];
     const existingSet = new Set(existing);
     const addedNames = [];
-
     for (const name of newNames) {
         if (!existingSet.has(name)) {
             existingSet.add(name);
@@ -111,14 +142,14 @@ function processMembers(existingJson, namesInput) {
             addedNames.push(name);
         }
     }
-
     existing.sort((a, b) => a.localeCompare(b, 'ko'));
-
     return {
         updatedMembers: existing,
         updatedJson: JSON.stringify(existing),
         addedNames,
-        addedCount: addedNames.length
+        addedCount: addedNames.length,
+        totalCount: existing.length,
+        format: 'legacy',
     };
 }
 
@@ -151,7 +182,7 @@ if (require.main === module) {
     }
 
     console.log(`[add-members] Added ${result.addedCount} new member(s)`);
-    console.log(`[add-members] Total member count is now ${result.updatedMembers.length}`);
+    console.log(`[add-members] Format: ${result.format}; total entries now ${result.totalCount}`);
 
     const outputFile = process.env.OUTPUT_FILE;
     if (outputFile) {
